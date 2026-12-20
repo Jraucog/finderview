@@ -197,17 +197,153 @@ pub fn rename_sync(old_path: &str, new_name: &str) -> Result<RenameResult, Strin
     })
 }
 
+fn path_exists_or_symlink(path: &Path) -> bool {
+    path.exists() || path.symlink_metadata().is_ok()
+}
+
+fn same_path(a: &Path, b: &Path) -> bool {
+    match (a.canonicalize(), b.canonicalize()) {
+        (Ok(ca), Ok(cb)) => ca == cb,
+        _ => crate::security::normalize_lexical(a) == crate::security::normalize_lexical(b),
+    }
+}
+
+fn is_dir_self_nested(src: &Path, dst: &Path) -> bool {
+    let is_dir = fs::symlink_metadata(src)
+        .map(|m| m.is_dir())
+        .unwrap_or(false);
+    if !is_dir {
+        return false;
+    }
+    if let (Ok(c_src), Ok(c_dst_parent)) = (
+        src.canonicalize(),
+        dst.parent().unwrap_or(dst).canonicalize(),
+    ) {
+        return c_dst_parent.starts_with(&c_src);
+    }
+    false
+}
+
+fn remove_existing_target(path: &Path) -> Result<(), String> {
+    if is_protected_system_path(&path.to_string_lossy()) {
+        return Err("Acceso denegado a ruta protegida del sistema.".to_string());
+    }
+    match fs::symlink_metadata(path) {
+        Ok(meta) => {
+            if meta.is_dir() {
+                fs::remove_dir_all(path).map_err(|e| e.to_string())
+            } else {
+                fs::remove_file(path).map_err(|e| e.to_string())
+            }
+        }
+        Err(_) => Ok(()),
+    }
+}
+
+fn split_stem_and_ext(path: &Path, is_dir: bool) -> Result<(String, String), String> {
+    let file_name = path
+        .file_name()
+        .ok_or_else(|| format!("Ruta origen inválida: {}", path.display()))?
+        .to_string_lossy()
+        .into_owned();
+
+    if is_dir {
+        return Ok((file_name, String::new()));
+    }
+
+    let stem = path
+        .file_stem()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or(file_name);
+    let ext = path
+        .extension()
+        .map(|e| format!(".{}", e.to_string_lossy()))
+        .unwrap_or_default();
+    Ok((stem, ext))
+}
+
+fn unique_keep_both_path(dest_root: &Path, src_path: &Path) -> Result<PathBuf, String> {
+    let is_dir = fs::symlink_metadata(src_path)
+        .map(|m| m.is_dir())
+        .unwrap_or(false);
+    let (stem, ext) = split_stem_and_ext(src_path, is_dir)?;
+    let mut idx = 1usize;
+    loop {
+        let candidate = dest_root.join(format!("{stem} {idx}{ext}"));
+        if !path_exists_or_symlink(&candidate) {
+            return Ok(candidate);
+        }
+        idx += 1;
+    }
+}
+
+fn unique_duplicate_path(src_path: &Path) -> Result<PathBuf, String> {
+    let parent = src_path
+        .parent()
+        .ok_or_else(|| format!("Ruta padre inválida: {}", src_path.display()))?;
+    let is_dir = fs::symlink_metadata(src_path)
+        .map(|m| m.is_dir())
+        .unwrap_or(false);
+    let (stem, ext) = split_stem_and_ext(src_path, is_dir)?;
+
+    let first = parent.join(format!("{stem} copy{ext}"));
+    if !path_exists_or_symlink(&first) {
+        return Ok(first);
+    }
+
+    let mut idx = 2usize;
+    loop {
+        let candidate = parent.join(format!("{stem} copy {idx}{ext}"));
+        if !path_exists_or_symlink(&candidate) {
+            return Ok(candidate);
+        }
+        idx += 1;
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ConflictPolicy {
+    Replace,
+    KeepBoth,
+    Skip,
+}
+
+impl ConflictPolicy {
+    pub fn parse(raw: Option<&str>) -> Result<Self, String> {
+        match raw {
+            None | Some("replace") => Ok(Self::Replace),
+            Some("keep-both") => Ok(Self::KeepBoth),
+            Some("skip") => Ok(Self::Skip),
+            Some(other) => Err(format!("Política de conflicto desconocida: {other}")),
+        }
+    }
+}
+
+pub fn check_conflicts_sync(
+    source_paths: &[String],
+    dest_dir: &str,
+) -> Result<Vec<String>, String> {
+    let dest_root = Path::new(dest_dir);
+    let mut conflicts = Vec::new();
+    for src in source_paths {
+        let src_path = Path::new(src);
+        let file_name = src_path
+            .file_name()
+            .ok_or_else(|| format!("Ruta origen inválida: {src}"))?;
+        let dest_path = dest_root.join(file_name);
+        if path_exists_or_symlink(&dest_path) {
+            conflicts.push(file_name.to_string_lossy().into_owned());
+        }
+    }
+    Ok(conflicts)
+}
+
 fn copy_recursive(src: &Path, dst: &Path) -> Result<(), String> {
     let meta = fs::symlink_metadata(src).map_err(|e| e.to_string())?;
     if meta.is_dir() {
         // Prevent copying a directory into itself
-        if let (Ok(c_src), Ok(c_dst_parent)) = (
-            src.canonicalize(),
-            dst.parent().unwrap_or(dst).canonicalize(),
-        ) {
-            if c_dst_parent.starts_with(&c_src) {
-                return Err("No se puede copiar una carpeta dentro de sí misma.".to_string());
-            }
+        if is_dir_self_nested(src, dst) {
+            return Err("No se puede copiar una carpeta dentro de sí misma.".to_string());
         }
         fs::create_dir_all(dst).map_err(|e| e.to_string())?;
         for entry in fs::read_dir(src).map_err(|e| e.to_string())? {
@@ -220,20 +356,53 @@ fn copy_recursive(src: &Path, dst: &Path) -> Result<(), String> {
     Ok(())
 }
 
-pub fn copy_sync(source_paths: &[String], dest_dir: &str) -> Result<SuccessResult, String> {
+pub fn copy_sync(
+    source_paths: &[String],
+    dest_dir: &str,
+    conflict_policy: ConflictPolicy,
+) -> Result<SuccessResult, String> {
     let dest_root = Path::new(dest_dir);
     for src in source_paths {
         let src_path = Path::new(src);
         let file_name = src_path
             .file_name()
             .ok_or_else(|| format!("Ruta origen inválida: {src}"))?;
-        let dest_path = dest_root.join(file_name);
+        let mut dest_path = dest_root.join(file_name);
+
+        if is_protected_system_path(&dest_path.to_string_lossy()) {
+            return Err("Acceso denegado a ruta protegida del sistema.".to_string());
+        }
+
+        if path_exists_or_symlink(&dest_path) {
+            match conflict_policy {
+                ConflictPolicy::Skip => continue,
+                ConflictPolicy::KeepBoth => {
+                    dest_path = unique_keep_both_path(dest_root, src_path)?;
+                }
+                ConflictPolicy::Replace => {
+                    if same_path(src_path, &dest_path) {
+                        continue;
+                    }
+                    if is_dir_self_nested(src_path, &dest_path) {
+                        return Err(
+                            "No se puede copiar una carpeta dentro de sí misma.".to_string()
+                        );
+                    }
+                    remove_existing_target(&dest_path)?;
+                }
+            }
+        }
+
         copy_recursive(src_path, &dest_path)?;
     }
     Ok(SuccessResult { success: true })
 }
 
-pub fn move_sync(source_paths: &[String], dest_dir: &str) -> Result<SuccessResult, String> {
+pub fn move_sync(
+    source_paths: &[String],
+    dest_dir: &str,
+    conflict_policy: ConflictPolicy,
+) -> Result<SuccessResult, String> {
     let dest_root = Path::new(dest_dir);
     for src in source_paths {
         if is_protected_system_path(src) {
@@ -243,7 +412,31 @@ pub fn move_sync(source_paths: &[String], dest_dir: &str) -> Result<SuccessResul
         let file_name = src_path
             .file_name()
             .ok_or_else(|| format!("Ruta origen inválida: {src}"))?;
-        let dest_path = dest_root.join(file_name);
+        let mut dest_path = dest_root.join(file_name);
+
+        if is_protected_system_path(&dest_path.to_string_lossy()) {
+            return Err("Acceso denegado a ruta protegida del sistema.".to_string());
+        }
+
+        if same_path(src_path, &dest_path) {
+            continue;
+        }
+
+        if is_dir_self_nested(src_path, &dest_path) {
+            return Err("No se puede mover una carpeta dentro de sí misma.".to_string());
+        }
+
+        if path_exists_or_symlink(&dest_path) {
+            match conflict_policy {
+                ConflictPolicy::Skip => continue,
+                ConflictPolicy::KeepBoth => {
+                    dest_path = unique_keep_both_path(dest_root, src_path)?;
+                }
+                ConflictPolicy::Replace => {
+                    remove_existing_target(&dest_path)?;
+                }
+            }
+        }
 
         if let Err(err) = fs::rename(src_path, &dest_path) {
             // Cross-device link (EXDEV = 18 on macOS/Linux): fallback to copy + remove
@@ -260,6 +453,26 @@ pub fn move_sync(source_paths: &[String], dest_dir: &str) -> Result<SuccessResul
         }
     }
     Ok(SuccessResult { success: true })
+}
+
+pub fn duplicate_sync(source_paths: &[String]) -> Result<Vec<String>, String> {
+    let mut created = Vec::with_capacity(source_paths.len());
+    for src in source_paths {
+        if is_protected_system_path(src) {
+            return Err("Acceso denegado a ruta protegida del sistema.".to_string());
+        }
+        let src_path = Path::new(src);
+        if !path_exists_or_symlink(src_path) {
+            return Err(format!("Ruta origen no encontrada: {src}"));
+        }
+        let dest_path = unique_duplicate_path(src_path)?;
+        if is_protected_system_path(&dest_path.to_string_lossy()) {
+            return Err("Acceso denegado a ruta protegida del sistema.".to_string());
+        }
+        copy_recursive(src_path, &dest_path)?;
+        created.push(dest_path.to_string_lossy().into_owned());
+    }
+    Ok(created)
 }
 
 pub fn create_file_sync(file_path: &str) -> Result<CreatedResult, String> {
@@ -402,15 +615,42 @@ pub async fn fs_rename(old_path: String, new_name: String) -> Result<RenameResul
 }
 
 #[tauri::command]
-pub async fn fs_copy(source_paths: Vec<String>, dest_dir: String) -> Result<SuccessResult, String> {
-    tauri::async_runtime::spawn_blocking(move || copy_sync(&source_paths, &dest_dir))
+pub async fn fs_check_conflicts(
+    source_paths: Vec<String>,
+    dest_dir: String,
+) -> Result<Vec<String>, String> {
+    tauri::async_runtime::spawn_blocking(move || check_conflicts_sync(&source_paths, &dest_dir))
         .await
         .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
-pub async fn fs_move(source_paths: Vec<String>, dest_dir: String) -> Result<SuccessResult, String> {
-    tauri::async_runtime::spawn_blocking(move || move_sync(&source_paths, &dest_dir))
+pub async fn fs_copy(
+    source_paths: Vec<String>,
+    dest_dir: String,
+    conflict_policy: Option<String>,
+) -> Result<SuccessResult, String> {
+    let policy = ConflictPolicy::parse(conflict_policy.as_deref())?;
+    tauri::async_runtime::spawn_blocking(move || copy_sync(&source_paths, &dest_dir, policy))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn fs_move(
+    source_paths: Vec<String>,
+    dest_dir: String,
+    conflict_policy: Option<String>,
+) -> Result<SuccessResult, String> {
+    let policy = ConflictPolicy::parse(conflict_policy.as_deref())?;
+    tauri::async_runtime::spawn_blocking(move || move_sync(&source_paths, &dest_dir, policy))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn fs_duplicate(source_paths: Vec<String>) -> Result<Vec<String>, String> {
+    tauri::async_runtime::spawn_blocking(move || duplicate_sync(&source_paths))
         .await
         .map_err(|e| e.to_string())?
 }
@@ -516,6 +756,7 @@ mod tests {
         copy_sync(
             &[src_dir.to_string_lossy().into_owned()],
             dst_dir.to_str().unwrap(),
+            ConflictPolicy::Replace,
         )
         .unwrap();
         assert!(dst_dir.join("src_sub").join("hello.txt").exists());
@@ -525,9 +766,190 @@ mod tests {
         move_sync(
             &[src_dir.to_string_lossy().into_owned()],
             dst_move.to_str().unwrap(),
+            ConflictPolicy::Replace,
         )
         .unwrap();
         assert!(!src_dir.exists());
         assert!(dst_move.join("src_sub").join("hello.txt").exists());
+    }
+
+    #[test]
+    fn check_conflicts_reports_existing_basenames_including_same_dir() {
+        let dir = TempDir::new().unwrap();
+        let src = dir.path().join("src");
+        let dst = dir.path().join("dst");
+        fs::create_dir(&src).unwrap();
+        fs::create_dir(&dst).unwrap();
+
+        let f1 = src.join("report.pdf");
+        let f2 = src.join("fresh.txt");
+        fs::write(&f1, "new").unwrap();
+        fs::write(&f2, "fresh").unwrap();
+        fs::write(dst.join("report.pdf"), "old").unwrap();
+
+        let conflicts = check_conflicts_sync(
+            &[
+                f1.to_string_lossy().into_owned(),
+                f2.to_string_lossy().into_owned(),
+            ],
+            dst.to_str().unwrap(),
+        )
+        .unwrap();
+        assert_eq!(conflicts, vec!["report.pdf".to_string()]);
+
+        // Same directory copy conflict IS reported
+        let same_dir_conflicts =
+            check_conflicts_sync(&[f1.to_string_lossy().into_owned()], src.to_str().unwrap())
+                .unwrap();
+        assert_eq!(same_dir_conflicts, vec!["report.pdf".to_string()]);
+    }
+
+    #[test]
+    fn copy_honors_keep_both_skip_and_replace_policies() {
+        let dir = TempDir::new().unwrap();
+        let src = dir.path().join("src");
+        let dst = dir.path().join("dst");
+        fs::create_dir(&src).unwrap();
+        fs::create_dir(&dst).unwrap();
+
+        let src_file = src.join("doc.txt");
+        let dst_file = dst.join("doc.txt");
+        fs::write(&src_file, "source-v2").unwrap();
+        fs::write(&dst_file, "dest-v1").unwrap();
+
+        // Skip preserves destination content
+        copy_sync(
+            &[src_file.to_string_lossy().into_owned()],
+            dst.to_str().unwrap(),
+            ConflictPolicy::Skip,
+        )
+        .unwrap();
+        assert_eq!(fs::read_to_string(&dst_file).unwrap(), "dest-v1");
+        assert!(!dst.join("doc 1.txt").exists());
+
+        // KeepBoth creates numbered copy without clobbering original
+        copy_sync(
+            &[src_file.to_string_lossy().into_owned()],
+            dst.to_str().unwrap(),
+            ConflictPolicy::KeepBoth,
+        )
+        .unwrap();
+        assert_eq!(fs::read_to_string(&dst_file).unwrap(), "dest-v1");
+        assert_eq!(
+            fs::read_to_string(dst.join("doc 1.txt")).unwrap(),
+            "source-v2"
+        );
+
+        // Second KeepBoth increments to 2
+        copy_sync(
+            &[src_file.to_string_lossy().into_owned()],
+            dst.to_str().unwrap(),
+            ConflictPolicy::KeepBoth,
+        )
+        .unwrap();
+        assert_eq!(
+            fs::read_to_string(dst.join("doc 2.txt")).unwrap(),
+            "source-v2"
+        );
+
+        // Replace overwrites destination
+        copy_sync(
+            &[src_file.to_string_lossy().into_owned()],
+            dst.to_str().unwrap(),
+            ConflictPolicy::Replace,
+        )
+        .unwrap();
+        assert_eq!(fs::read_to_string(&dst_file).unwrap(), "source-v2");
+
+        // Replace onto same path is a safe no-op (never truncates source)
+        copy_sync(
+            &[src_file.to_string_lossy().into_owned()],
+            src.to_str().unwrap(),
+            ConflictPolicy::Replace,
+        )
+        .unwrap();
+        assert_eq!(fs::read_to_string(&src_file).unwrap(), "source-v2");
+    }
+
+    #[test]
+    fn move_honors_skip_keep_both_and_replace_policies() {
+        let dir = TempDir::new().unwrap();
+        let src = dir.path().join("src");
+        let dst = dir.path().join("dst");
+        fs::create_dir(&src).unwrap();
+        fs::create_dir(&dst).unwrap();
+
+        let src_a = src.join("item.txt");
+        let dst_a = dst.join("item.txt");
+        fs::write(&src_a, "from-src").unwrap();
+        fs::write(&dst_a, "existing").unwrap();
+
+        // Skip keeps both untouched
+        move_sync(
+            &[src_a.to_string_lossy().into_owned()],
+            dst.to_str().unwrap(),
+            ConflictPolicy::Skip,
+        )
+        .unwrap();
+        assert!(src_a.exists());
+        assert_eq!(fs::read_to_string(&dst_a).unwrap(), "existing");
+
+        // KeepBoth moves to "item 1.txt"
+        move_sync(
+            &[src_a.to_string_lossy().into_owned()],
+            dst.to_str().unwrap(),
+            ConflictPolicy::KeepBoth,
+        )
+        .unwrap();
+        assert!(!src_a.exists());
+        assert_eq!(fs::read_to_string(&dst_a).unwrap(), "existing");
+        assert_eq!(
+            fs::read_to_string(dst.join("item 1.txt")).unwrap(),
+            "from-src"
+        );
+
+        // Replace overwrites destination
+        fs::write(&src_a, "replacement").unwrap();
+        move_sync(
+            &[src_a.to_string_lossy().into_owned()],
+            dst.to_str().unwrap(),
+            ConflictPolicy::Replace,
+        )
+        .unwrap();
+        assert!(!src_a.exists());
+        assert_eq!(fs::read_to_string(&dst_a).unwrap(), "replacement");
+    }
+
+    #[test]
+    fn duplicate_creates_copy_and_numbered_copies_for_files_and_dirs() {
+        let dir = TempDir::new().unwrap();
+        let file = dir.path().join("photo.png");
+        fs::write(&file, "pixels").unwrap();
+
+        let d1 = duplicate_sync(&[file.to_string_lossy().into_owned()]).unwrap();
+        assert_eq!(d1.len(), 1);
+        assert!(d1[0].ends_with("photo copy.png"));
+        assert_eq!(
+            fs::read_to_string(dir.path().join("photo copy.png")).unwrap(),
+            "pixels"
+        );
+
+        let d2 = duplicate_sync(&[file.to_string_lossy().into_owned()]).unwrap();
+        assert!(d2[0].ends_with("photo copy 2.png"));
+
+        let folder = dir.path().join("Assets");
+        fs::create_dir(&folder).unwrap();
+        fs::write(folder.join("icon.svg"), "<svg/>").unwrap();
+
+        let fd1 = duplicate_sync(&[folder.to_string_lossy().into_owned()]).unwrap();
+        assert!(fd1[0].ends_with("Assets copy"));
+        assert!(dir.path().join("Assets copy").join("icon.svg").exists());
+
+        let fd2 = duplicate_sync(&[folder.to_string_lossy().into_owned()]).unwrap();
+        assert!(fd2[0].ends_with("Assets copy 2"));
+
+        // Protected system paths must be rejected
+        assert!(duplicate_sync(&["/System".to_string()]).is_err());
+        assert!(duplicate_sync(&["/".to_string()]).is_err());
     }
 }

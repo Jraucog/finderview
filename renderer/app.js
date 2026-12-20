@@ -3,7 +3,7 @@
    ═══════════════════════════════════════════════════════════════════════════ */
 
 /* ── Column definitions ──────────────────────────────────────────────────────── */
-function escapeHTML(str) { return String(str).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#039;"); }
+function escapeHTML(str) { return String(str ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;'); }
 const COL_DEFS = [
   { id:'name',      label:'Nombre',     required:true,  cssVar:'--col-w-name',      sort: e=>e.name.toLowerCase() },
   { id:'mtime',     label:'Modificado', required:false, cssVar:'--col-w-mtime',     sort: e=>e.mtime||'' },
@@ -33,6 +33,8 @@ const state = {
   sidebarVisible:true,
   showRecents:   false,
   showFrequents: false,
+  smartFilter:   null,
+  tagFilter:     null,
   searchQuery:   '',
   homeDirs:      {},
   icloudPath:    null,
@@ -55,44 +57,244 @@ const I18N = {
     english: 'English (US)',
     themes: 'Temas',
     columns: 'Columnas',
+    sort: 'Ordenar',
+    shortcuts: 'Atajos',
     favorites: 'Favoritos',
+    locations: 'Ubicaciones',
     recents: 'Recientes',
     frequents: 'Más Frecuentes',
     home: 'Inicio',
+    homeFull: 'Inicio (Home)',
     trash: 'Papelera',
     icloud: 'iCloud Drive',
+    desktop: 'Escritorio',
+    downloads: 'Descargas',
+    documents: 'Documentos',
+    pictures: 'Imágenes',
+    music: 'Música',
+    movies: 'Películas',
+    applications: 'Aplicaciones',
+    expandAll: 'Expandir todo',
+    collapseAll: 'Compactar todo',
+    addFolder: 'Agregar carpeta',
+    favEmptyHint: 'Haz clic en + para agregar',
+    clearRecents: 'Borrar recientes',
+    clearFrequents: 'Borrar frecuentes',
+    moreItems: 'más',
+    eject: 'Expulsar',
+    col_name: 'Nombre',
+    col_mtime: 'Modificado',
+    col_size: 'Tamaño',
+    col_type: 'Tipo',
+    col_birthtime: 'Creado',
+    col_ext: 'Extensión',
+    kindFolder: 'Carpeta',
+    kindFile: 'Archivo',
+    kindApp: 'Aplicación',
+    kindDiskImage: 'Imagen de disco',
+    kindText: 'Texto',
+    // Settings toggles & labels
+    setListViewTitle: 'Vista de lista',
+    setListViewSub: 'Vista predeterminada al abrir carpetas',
+    setCompactFilesTitle: 'Vista compacta de archivos',
+    setCompactFilesSub: 'Mayor densidad de información en archivos',
+    setCompactSidebarTitle: 'Compactar barra lateral',
+    setCompactSidebarSub: 'Menor espaciado y tamaño en la barra lateral izquierda',
+    setShowRecentsTitle: 'Mostrar Recientes en barra lateral',
+    setShowRecentsSub: 'Muestra las últimas 5 carpetas visitadas en la barra lateral',
+    setShowFrequentsTitle: 'Mostrar Más Frecuentes en barra lateral',
+    setShowFrequentsSub: 'Muestra las 5 carpetas más frecuentadas en la barra lateral',
+    setShowHiddenTitle: 'Mostrar archivos ocultos',
+    setShowHiddenSub: 'Archivos que comienzan con "." (⌘⇧.)',
+    presetMinimal: 'Mínimo',
+    presetMinimalSub: 'Solo nombre',
+    presetStandard: 'Estándar',
+    presetStandardSub: 'Nombre, fecha, tamaño',
+    presetFull: 'Completo',
+    presetFullSub: 'Todas las columnas',
+    sortColumn: 'Columna',
+    sortDirection: 'Dirección',
+    themeDark: 'Oscuro',
+    themeNavy: 'Azul marino',
+    themePinkDark: 'Pink oscuro',
+    themePinkLight: 'Pink claro',
+    themeLight: 'Full blanca',
+    // Shortcuts help
+    scNavigate: 'Navegar',
+    scExpand: 'Expandir carpeta',
+    scCollapse: 'Contraer / Subir',
+    scQuickLook: 'Vista previa (Quick Look)',
+    scRename: 'Renombrar',
+    scSave: 'Guardar archivo',
+    scSearch: 'Buscar',
+    scOpenExt: 'Abrir externamente',
+    scToggleHidden: 'Mostrar / Ocultar archivos ocultos',
+    scDblClick: 'Navegar / Abrir app',
+    scSpaceKey: 'Espacio',
+    scDblClickKey: 'Doble clic',
+    // Toolbar & filters
+    tipNewTab: 'Nueva pestaña (⌘T)',
+    tipCloseTab: 'Cerrar pestaña (⌘W)',
+    tipSidebar: 'Ocultar/Mostrar Barra Lateral (⌘B)',
+    tipBack: 'Atrás (⌘[)',
+    tipForward: 'Adelante (⌘])',
+    tipUp: 'Carpeta Superior (⌘↑)',
+    tipViewList: 'Vista lista (⌘1)',
+    tipViewGrid: 'Vista íconos (⌘2)',
+    tipViewGallery: 'Vista galería (⌘3)',
+    tipSplit: 'Modo Doble Panel (⌘D)',
+    tipPreview: 'Previsualización (⌘⌥P)',
+    tipFilter: 'Filtrar archivos y etiquetas',
+    tipCmdPalette: 'Paleta de Comandos y Herramientas de Disco (⌘K)',
+    tipSearch: 'Buscar (⌘F)',
+    searchPlaceholder: 'Buscar…',
+    filterImages: 'Imágenes',
+    filterAudio: 'Audio',
+    filterVideo: 'Video',
+    filterDocs: 'Documentos',
+    filterTags: 'Etiquetas',
+    tag_red: 'Rojo',
+    tag_orange: 'Naranja',
+    tag_yellow: 'Amarillo',
+    tag_green: 'Verde',
+    tag_blue: 'Azul',
+    tag_purple: 'Morado',
+    // Context & sidebar menu
+    ctxTagLabel: 'Etiqueta:',
+    ctxOpenNewTab: 'Abrir en nueva pestaña',
+    ctxOpenNewWin: 'Abrir en nueva ventana',
+    ctxRename: 'Renombrar',
+    ctxPromptRename: 'Nuevo nombre:',
+    ctxRemoveFav: 'Eliminar de Favoritos',
+    // Command Palette
+    cmdPlaceholder: 'Escribe para buscar archivos, carpetas o comandos...',
+    cmdEscHint: 'ESC para cerrar',
+    cmdNoResults: 'No se encontraron resultados',
+    badgeDisk: 'Disco',
+    badgeAction: 'Acción',
+    badgeFolder: 'Carpeta',
+    badgeFile: 'Archivo',
     newFolder: 'Nueva Carpeta',
+    newFolderSub: 'Crear una carpeta en la ruta actual',
     newFile: 'Nuevo Archivo (.txt)',
+    newFileSub: 'Crear un archivo de texto',
     openTerminal: 'Abrir en Terminal',
+    openTerminalSub: 'Lanzar Terminal en la carpeta actual',
     openEditor: 'Abrir en VS Code',
+    openEditorSub: 'Abrir proyecto en Visual Studio Code',
     copyPath: 'Copiar Ruta Actual',
     splitView: 'Modo Doble Panel (Split View)',
+    splitViewSub: 'Alternar vista dividida (⌘D)',
     listView: 'Vista Lista',
+    listViewSub: 'Vista detallada con columnas (⌘1)',
     gridView: 'Vista Íconos (Grid)',
+    gridViewSub: 'Vista mosaico de íconos (⌘2)',
     galleryView: 'Vista Galería',
+    galleryViewSub: 'Vista multimedia / carrusel (⌘3)',
+    reopenTab: 'Reabrir Pestaña Cerrada',
+    reopenTabSub: 'Restaurar la última pestaña cerrada (⇧⌘T)',
+    sidebarToggle: 'Ocultar / Mostrar Barra Lateral',
+    sidebarToggleSub: 'Alternar panel izquierdo (⌘B)',
+    previewToggle: 'Ocultar / Mostrar Previsualización',
+    previewToggleSub: 'Alternar panel derecho (⌘⌥P)',
+    toggleHiddenCmd: 'Mostrar / Ocultar Archivos Ocultos',
+    toggleHiddenCmdSub: 'Alternar archivos que comienzan con "." (⌘⇧.)',
+    diskAnalyzer: 'Analizador de Espacio en Disco',
+    diskAnalyzerSub: 'Desglose visual de espacio por tipo (Imágenes, Videos, Docs...)',
+    giantFiles: 'Buscar Archivos Gigantes (> 500 MB)',
+    giantFilesSub: 'Escanear archivos muy pesados para liberar espacio',
+    largeFiles: 'Buscar Archivos Grandes (> 100 MB)',
+    largeFilesSub: 'Escanear archivos mayores a 100 MB en la carpeta actual',
+    oldFiles1Y: 'Buscar Archivos Antiguos (> 1 Año)',
+    oldFiles1YSub: 'Archivos no modificados en los últimos 365 días',
+    oldFiles6M: 'Buscar Archivos Antiguos (> 6 Meses)',
+    oldFiles6MSub: 'Archivos sin modificar en más de 180 días',
+    modifiedToday: 'Buscar Archivos Modificados Hoy',
+    modifiedTodaySub: 'Archivos creados o modificados en las últimas 24 horas',
+    screenshots: 'Buscar Capturas de Pantalla',
+    screenshotsSub: 'Encontrar capturas y screenshots en el directorio',
+    emptyFolders: 'Buscar Carpetas Vacías',
+    emptyFoldersSub: 'Detectar carpetas sin contenido para purgar',
+    devCaches: 'Buscar Caches y node_modules',
+    devCachesSub: 'Detectar directorios de dependencias y caches pesadas',
+    cleanDsStore: 'Limpiar Archivos .DS_Store Ocultos',
+    cleanDsStoreSub: 'Eliminar archivos .DS_Store de la carpeta actual recursivamente',
+    // Welcome Hub & Empty States
     welcomeTitle: 'Selecciona una carpeta para comenzar',
     welcomeSub: 'Elige un acceso rápido a continuación o haz clic en cualquier carpeta de la barra lateral izquierda.',
     browse: 'Examinar...',
     noActiveTab: 'Sin pestaña activa',
-    emptyFolder: 'Esta carpeta está vacía',
+    emptyFolder: 'Esta carpeta está vacía.',
+    noAccessOrEmpty: 'Sin acceso o carpeta vacía.',
+    noResultsFor: 'Sin resultados para',
+    noTagMatches: 'Sin elementos con esta etiqueta.',
     trashMac: 'Papelera de macOS',
+    trashDesc: 'Los elementos enviados a la papelera están protegidos por el sistema de seguridad de macOS.',
+    trashTip: 'Tip: Puedes arrastrar archivos a la barra lateral o presionar ⌘ + Delete para enviarlos aquí.',
+    confirmEmptyTrash: '¿Estás seguro de que deseas vaciar la Papelera de macOS?',
+    confirmPermDeleteOne: '¿Eliminar permanentemente este elemento?',
+    confirmPermDeleteMulti: '¿Eliminar permanentemente {n} elementos?',
+    confirmCleanDsStore: '¿Limpiar archivos .DS_Store recursivamente en "{path}"?',
     openInFinder: 'Abrir en Finder',
     emptyTrash: 'Vaciar Papelera',
-    diskAnalyzer: 'Analizador de Espacio en Disco',
-    giantFiles: 'Buscar Archivos Gigantes (> 500 MB)',
-    largeFiles: 'Buscar Archivos Grandes (> 100 MB)',
-    oldFiles1Y: 'Buscar Archivos Antiguos (> 1 Año)',
-    oldFiles6M: 'Buscar Archivos Antiguos (> 6 Meses)',
-    modifiedToday: 'Buscar Archivos Modificados Hoy',
-    screenshots: 'Buscar Capturas de Pantalla',
-    emptyFolders: 'Buscar Carpetas Vacías',
-    devCaches: 'Buscar Caches y node_modules',
-    cleanDsStore: 'Limpiar Archivos .DS_Store Ocultos',
-    reopenTab: 'Reabrir Pestaña Cerrada',
     newTabShort: 'Nueva pestaña',
-    diskToolsShort: 'Herramientas de disco',
-    sidebarToggle: 'Ocultar / Mostrar Barra Lateral',
-    previewToggle: 'Ocultar / Mostrar Previsualización',
+    diskToolsShort: 'Herramientas',
+    // Disk Analyzer
+    diskLoading: 'Analizando uso de espacio...',
+    diskError: 'No se pudo analizar esta carpeta.',
+    diskUsedSpace: 'Espacio Ocupado',
+    diskFiles: 'archivos',
+    diskSubfolders: 'subcarpetas',
+    close: 'Cerrar',
+    scanningDisk: 'Analizando disco...',
+    // Preview / Drop Stack / Status / QL
+    previewPlaceholder: 'Selecciona un elemento para ver su información',
+    qlCloseHint: 'Espacio · Esc para cerrar',
+    dsMoveHere: '📥 Mover aquí',
+    dsCopyHere: '📋 Copiar aquí',
+    dsDropHint: 'Arrastra archivos aquí para apilarlos',
+    statusItems: 'elementos',
+    statusItem: 'elemento',
+    statusSelected: 'seleccionados',
+    statusFiltered: '(filtrado)',
+    statusHint: 'Espacio: vista previa · Enter: renombrar · ⌘S: guardar',
+    save: 'Guardar',
+    loading: 'Cargando…',
+    // Conflict Modal
+    conflictTitleSingle: 'Ya existe un elemento con el mismo nombre',
+    conflictTitleMulti: 'Ya existen {n} elementos con el mismo nombre',
+    conflictDescSingle: 'El elemento ya existe en "{dest}". Elige cómo deseas continuar.',
+    conflictDescMulti: 'Estos elementos ya existen en "{dest}". Elige cómo resolver los conflictos.',
+    conflictReplace: 'Reemplazar',
+    conflictKeepBoth: 'Mantener ambos',
+    conflictSkip: 'Omitir',
+    conflictCancel: 'Cancelar',
+    // Toasts
+    errorPrefix: 'Error',
+    toastPathCopied: 'Ruta copiada al portapapeles',
+    toastHiddenShown: 'Archivos ocultos visibles',
+    toastHiddenHidden: 'Archivos ocultos ocultados',
+    toastCopiedCount: 'Copiado(s): {n} elemento(s)',
+    toastMovedCount: 'Movido(s): {n} elemento(s)',
+    toastSkipped: 'Operación omitida sin sobrescribir',
+    toastClipCopied: '{n} elemento(s) copiado(s)',
+    toastClipCut: '{n} elemento(s) cortado(s)',
+    toastDuplicated: 'Duplicado(s): {n} elemento(s)',
+    toastExtracting: 'Extrayendo archivo…',
+    toastExtracted: 'Archivo extraído correctamente',
+    toastCompressed: 'Archivo comprimido (.zip) creado',
+    toastTrashed: 'Enviado a la Papelera ({n})',
+    toastEjected: '"{name}" expulsado correctamente',
+    toastEjectError: 'No se pudo expulsar',
+    toastDsStoreCleaned: 'Limpieza completada: {n} archivo(s) .DS_Store eliminados',
+    toastDsStoreNone: 'No se encontraron archivos .DS_Store',
+    toastUndoDone: 'Última acción deshecha',
+    toastUndoEmpty: 'Nada que deshacer',
+    toastSaved: 'Archivo guardado',
+    toastAlreadyInFolder: 'Los archivos ya se encuentran en la carpeta actual',
+    toastTagApplied: 'Etiqueta {tag} aplicada',
+    toastTagCleared: 'Etiqueta eliminada',
+    toastRenamed: 'Renombrado correctamente',
   },
   en: {
     settings: 'Settings',
@@ -102,50 +304,555 @@ const I18N = {
     english: 'English (US)',
     themes: 'Themes',
     columns: 'Columns',
+    sort: 'Sort',
+    shortcuts: 'Shortcuts',
     favorites: 'Favorites',
+    locations: 'Locations',
     recents: 'Recents',
     frequents: 'Most Frequent',
     home: 'Home',
+    homeFull: 'Home',
     trash: 'Trash',
     icloud: 'iCloud Drive',
+    desktop: 'Desktop',
+    downloads: 'Downloads',
+    documents: 'Documents',
+    pictures: 'Pictures',
+    music: 'Music',
+    movies: 'Movies',
+    applications: 'Applications',
+    expandAll: 'Expand all',
+    collapseAll: 'Collapse all',
+    addFolder: 'Add folder',
+    favEmptyHint: 'Click + to add a folder',
+    clearRecents: 'Clear recents',
+    clearFrequents: 'Clear most frequent',
+    moreItems: 'more',
+    eject: 'Eject',
+    col_name: 'Name',
+    col_mtime: 'Date Modified',
+    col_size: 'Size',
+    col_type: 'Kind',
+    col_birthtime: 'Date Created',
+    col_ext: 'Extension',
+    kindFolder: 'Folder',
+    kindFile: 'File',
+    kindApp: 'Application',
+    kindDiskImage: 'Disk Image',
+    kindText: 'Text',
+    // Settings toggles & labels
+    setListViewTitle: 'List view',
+    setListViewSub: 'Default view when opening folders',
+    setCompactFilesTitle: 'Compact file rows',
+    setCompactFilesSub: 'Higher information density in file lists',
+    setCompactSidebarTitle: 'Compact sidebar',
+    setCompactSidebarSub: 'Tighter spacing in the left sidebar',
+    setShowRecentsTitle: 'Show Recents in sidebar',
+    setShowRecentsSub: 'Shows the last 5 visited folders in the sidebar',
+    setShowFrequentsTitle: 'Show Most Frequent in sidebar',
+    setShowFrequentsSub: 'Shows your 5 most visited folders in the sidebar',
+    setShowHiddenTitle: 'Show hidden files',
+    setShowHiddenSub: 'Files starting with "." (⌘⇧.)',
+    presetMinimal: 'Minimal',
+    presetMinimalSub: 'Name only',
+    presetStandard: 'Standard',
+    presetStandardSub: 'Name, modified, size',
+    presetFull: 'Full',
+    presetFullSub: 'All columns',
+    sortColumn: 'Column',
+    sortDirection: 'Order',
+    themeDark: 'Dark',
+    themeNavy: 'Navy',
+    themePinkDark: 'Dark Pink',
+    themePinkLight: 'Light Pink',
+    themeLight: 'Light',
+    // Shortcuts help
+    scNavigate: 'Navigate',
+    scExpand: 'Expand folder',
+    scCollapse: 'Collapse / Go up',
+    scQuickLook: 'Quick Look preview',
+    scRename: 'Rename',
+    scSave: 'Save file',
+    scSearch: 'Search',
+    scOpenExt: 'Open externally',
+    scToggleHidden: 'Toggle hidden files',
+    scDblClick: 'Open folder / launch app',
+    scSpaceKey: 'Space',
+    scDblClickKey: 'Double-click',
+    // Toolbar & filters
+    tipNewTab: 'New tab (⌘T)',
+    tipCloseTab: 'Close tab (⌘W)',
+    tipSidebar: 'Toggle Sidebar (⌘B)',
+    tipBack: 'Back (⌘[)',
+    tipForward: 'Forward (⌘])',
+    tipUp: 'Enclosing Folder (⌘↑)',
+    tipViewList: 'List view (⌘1)',
+    tipViewGrid: 'Icon grid view (⌘2)',
+    tipViewGallery: 'Gallery view (⌘3)',
+    tipSplit: 'Dual Pane Mode (⌘D)',
+    tipPreview: 'Preview Panel (⌘⌥P)',
+    tipFilter: 'Filter by type or color tag',
+    tipCmdPalette: 'Command Palette & Disk Tools (⌘K)',
+    tipSearch: 'Search (⌘F)',
+    searchPlaceholder: 'Search…',
+    filterImages: 'Images',
+    filterAudio: 'Audio',
+    filterVideo: 'Video',
+    filterDocs: 'Documents',
+    filterTags: 'Tags',
+    tag_red: 'Red',
+    tag_orange: 'Orange',
+    tag_yellow: 'Yellow',
+    tag_green: 'Green',
+    tag_blue: 'Blue',
+    tag_purple: 'Purple',
+    // Context & sidebar menu
+    ctxTagLabel: 'Tag:',
+    ctxOpenNewTab: 'Open in new tab',
+    ctxOpenNewWin: 'Open in new window',
+    ctxRename: 'Rename',
+    ctxPromptRename: 'New name:',
+    ctxRemoveFav: 'Remove from Favorites',
+    // Command Palette
+    cmdPlaceholder: 'Type to search files, folders, or commands...',
+    cmdEscHint: 'ESC to close',
+    cmdNoResults: 'No results found',
+    badgeDisk: 'Disk',
+    badgeAction: 'Action',
+    badgeFolder: 'Folder',
+    badgeFile: 'File',
     newFolder: 'New Folder',
+    newFolderSub: 'Create a folder in the current directory',
     newFile: 'New File (.txt)',
+    newFileSub: 'Create a plain text file',
     openTerminal: 'Open in Terminal',
+    openTerminalSub: 'Launch Terminal in the current folder',
     openEditor: 'Open in VS Code',
+    openEditorSub: 'Open project in Visual Studio Code',
     copyPath: 'Copy Current Path',
     splitView: 'Dual Pane Mode (Split View)',
+    splitViewSub: 'Toggle split view (⌘D)',
     listView: 'List View',
+    listViewSub: 'Detailed column view (⌘1)',
     gridView: 'Icon Grid View',
+    gridViewSub: 'Icon grid layout (⌘2)',
     galleryView: 'Gallery View',
+    galleryViewSub: 'Media gallery / carousel (⌘3)',
+    reopenTab: 'Reopen Closed Tab',
+    reopenTabSub: 'Restore the last closed tab (⇧⌘T)',
+    sidebarToggle: 'Hide / Show Sidebar',
+    sidebarToggleSub: 'Toggle left panel (⌘B)',
+    previewToggle: 'Hide / Show Preview Panel',
+    previewToggleSub: 'Toggle right panel (⌘⌥P)',
+    toggleHiddenCmd: 'Show / Hide Hidden Files',
+    toggleHiddenCmdSub: 'Toggle dotfiles starting with "." (⌘⇧.)',
+    diskAnalyzer: 'Disk Space Analyzer',
+    diskAnalyzerSub: 'Visual breakdown by type (Images, Videos, Docs...)',
+    giantFiles: 'Find Giant Files (> 500 MB)',
+    giantFilesSub: 'Scan very large files to reclaim space',
+    largeFiles: 'Find Large Files (> 100 MB)',
+    largeFilesSub: 'Scan files larger than 100 MB in current folder',
+    oldFiles1Y: 'Find Old Files (> 1 Year)',
+    oldFiles1YSub: 'Files unmodified in the last 365 days',
+    oldFiles6M: 'Find Old Files (> 6 Months)',
+    oldFiles6MSub: 'Files unmodified for over 180 days',
+    modifiedToday: 'Find Files Modified Today',
+    modifiedTodaySub: 'Files created or modified in the last 24 hours',
+    screenshots: 'Find Screenshots',
+    screenshotsSub: 'Locate screenshots in this directory',
+    emptyFolders: 'Find Empty Folders',
+    emptyFoldersSub: 'Detect empty folders to clean up',
+    devCaches: 'Find Caches and node_modules',
+    devCachesSub: 'Detect heavy build caches and dependency folders',
+    cleanDsStore: 'Clean Hidden .DS_Store Files',
+    cleanDsStoreSub: 'Recursively remove .DS_Store files in current folder',
+    // Welcome Hub & Empty States
     welcomeTitle: 'Select a folder to get started',
     welcomeSub: 'Choose a quick shortcut below or click any folder in the left sidebar.',
     browse: 'Browse...',
     noActiveTab: 'No active tab',
-    emptyFolder: 'This folder is empty',
+    emptyFolder: 'This folder is empty.',
+    noAccessOrEmpty: 'No access or empty folder.',
+    noResultsFor: 'No results for',
+    noTagMatches: 'No items match this tag.',
     trashMac: 'macOS Trash',
+    trashDesc: 'Items moved to Trash are protected by macOS system permissions.',
+    trashTip: 'Tip: Drag files to the sidebar or press ⌘ + Delete to move them to Trash.',
+    confirmEmptyTrash: 'Are you sure you want to empty the macOS Trash?',
+    confirmPermDeleteOne: 'Permanently delete this item?',
+    confirmPermDeleteMulti: 'Permanently delete {n} items?',
+    confirmCleanDsStore: 'Recursively clean .DS_Store files inside "{path}"?',
     openInFinder: 'Open in Finder',
     emptyTrash: 'Empty Trash',
-    diskAnalyzer: 'Disk Space Analyzer',
-    giantFiles: 'Find Giant Files (> 500 MB)',
-    largeFiles: 'Find Large Files (> 100 MB)',
-    oldFiles1Y: 'Find Old Files (> 1 Year)',
-    oldFiles6M: 'Find Old Files (> 6 Months)',
-    modifiedToday: 'Find Files Modified Today',
-    screenshots: 'Find Screenshots',
-    emptyFolders: 'Find Empty Folders',
-    devCaches: 'Find Caches and node_modules',
-    cleanDsStore: 'Clean Hidden .DS_Store Files',
-    reopenTab: 'Reopen Closed Tab',
     newTabShort: 'New tab',
     diskToolsShort: 'Disk tools',
-    sidebarToggle: 'Hide / Show Sidebar',
-    previewToggle: 'Hide / Show Preview Panel',
+    // Disk Analyzer
+    diskLoading: 'Analyzing disk usage...',
+    diskError: 'Could not analyze this folder.',
+    diskUsedSpace: 'Used Space',
+    diskFiles: 'files',
+    diskSubfolders: 'subfolders',
+    close: 'Close',
+    scanningDisk: 'Scanning disk...',
+    // Preview / Drop Stack / Status / QL
+    previewPlaceholder: 'Select an item to view its details',
+    qlCloseHint: 'Space · Esc to close',
+    dsMoveHere: '📥 Move here',
+    dsCopyHere: '📋 Copy here',
+    dsDropHint: 'Drop files here to stack them',
+    statusItems: 'items',
+    statusItem: 'item',
+    statusSelected: 'selected',
+    statusFiltered: '(filtered)',
+    statusHint: 'Space: preview · Enter: rename · ⌘S: save',
+    save: 'Save',
+    loading: 'Loading…',
+    // Conflict Modal
+    conflictTitleSingle: 'An item with the same name already exists',
+    conflictTitleMulti: '{n} items with the same name already exist',
+    conflictDescSingle: 'This item already exists in "{dest}". Choose how you would like to proceed.',
+    conflictDescMulti: 'These items already exist in "{dest}". Choose how to resolve the conflicts.',
+    conflictReplace: 'Replace',
+    conflictKeepBoth: 'Keep Both',
+    conflictSkip: 'Skip',
+    conflictCancel: 'Cancel',
+    // Toasts
+    errorPrefix: 'Error',
+    toastPathCopied: 'Path copied to clipboard',
+    toastHiddenShown: 'Hidden files shown',
+    toastHiddenHidden: 'Hidden files hidden',
+    toastCopiedCount: 'Copied {n} item(s)',
+    toastMovedCount: 'Moved {n} item(s)',
+    toastSkipped: 'Skipped existing item(s)',
+    toastClipCopied: 'Copied {n} item(s)',
+    toastClipCut: 'Cut {n} item(s)',
+    toastDuplicated: 'Duplicated {n} item(s)',
+    toastExtracting: 'Extracting archive…',
+    toastExtracted: 'Archive extracted',
+    toastCompressed: 'Compressed archive (.zip) created',
+    toastTrashed: 'Moved to Trash ({n})',
+    toastEjected: '"{name}" ejected',
+    toastEjectError: 'Could not eject',
+    toastDsStoreCleaned: 'Cleaned {n} .DS_Store file(s)',
+    toastDsStoreNone: 'No .DS_Store files found',
+    toastUndoDone: 'Undid last action',
+    toastUndoEmpty: 'Nothing to undo',
+    toastSaved: 'File saved',
+    toastAlreadyInFolder: 'Files are already in the current folder',
+    toastTagApplied: '{tag} tag applied',
+    toastTagCleared: 'Tag removed',
+    toastRenamed: 'Renamed successfully',
   }
 };
 
 function t(key) {
   const lang = state.lang || 'es';
   return I18N[lang]?.[key] || I18N['es']?.[key] || key;
+}
+
+function tf(key, vars = {}) {
+  let s = t(key);
+  Object.entries(vars).forEach(([k, v]) => {
+    s = s.replaceAll(`{${k}}`, String(v));
+  });
+  return s;
+}
+
+/* ── Apply i18n to static DOM elements ──────────────────────────────────────── */
+function applyI18nStaticDOM() {
+  document.documentElement.lang = state.lang || 'es';
+  const setText = (sel, val) => { const el = document.querySelector(sel); if (el) el.textContent = val; };
+  const setAttr = (sel, attr, val) => { const el = document.querySelector(sel); if (el) el.setAttribute(attr, val); };
+
+  setText('#btn-settings span', t('settings'));
+  setAttr('#btn-settings', 'title', t('settings'));
+  setAttr('#btn-settings', 'aria-label', t('settings'));
+  setText('#settings-title', t('settings'));
+  setAttr('#settings-panel', 'aria-label', t('settings'));
+
+  setAttr('#btn-new-tab', 'title', t('tipNewTab'));
+  setAttr('#btn-new-tab', 'aria-label', t('newTabShort'));
+  setAttr('#btn-toggle-sidebar', 'title', t('tipSidebar'));
+  setAttr('#btn-hist-back', 'title', t('tipBack'));
+  setAttr('#btn-hist-forward', 'title', t('tipForward'));
+  setAttr('#btn-hist-up', 'title', t('tipUp'));
+  setAttr('#btn-view-list', 'title', t('tipViewList'));
+  setAttr('#btn-view-grid', 'title', t('tipViewGrid'));
+  setAttr('#btn-view-gallery', 'title', t('tipViewGallery'));
+  setAttr('#btn-toggle-split', 'title', t('tipSplit'));
+  setAttr('#btn-toggle-preview', 'title', t('tipPreview'));
+  setAttr('#btn-filter-toggle', 'title', t('tipFilter'));
+  setAttr('#btn-cmd-palette', 'title', t('tipCmdPalette'));
+  setAttr('#search-icon-btn', 'title', t('tipSearch'));
+  setAttr('#search-input', 'placeholder', t('searchPlaceholder'));
+
+  // Filter popover labels & tags
+  setText('.smart-filter[data-type="image"] span', t('filterImages'));
+  setText('.smart-filter[data-type="audio"] span', t('filterAudio'));
+  setText('.smart-filter[data-type="video"] span', t('filterVideo'));
+  setText('.smart-filter[data-type="doc"] span', t('filterDocs'));
+  setText('#filter-tags-label', t('filterTags'));
+  ['red', 'orange', 'yellow', 'green', 'blue', 'purple'].forEach(color => {
+    const label = t('tag_' + color);
+    setAttr(`.tag-filter-dot[data-tag="${color}"]`, 'title', label);
+    setAttr(`.tag-filter-dot[data-tag="${color}"]`, 'aria-label', label);
+  });
+
+  // Command palette
+  setAttr('#cmd-palette-input', 'placeholder', t('cmdPlaceholder'));
+  setText('#cmd-shortcut-hint', t('cmdEscHint'));
+
+  // Disk Analyzer
+  setText('#disk-analyzer-title', `📊 ${t('diskAnalyzer')}`);
+  setText('#disk-analyzer-btn-close', t('close'));
+
+  // Conflict Modal buttons
+  setText('#conflict-btn-cancel', t('conflictCancel'));
+  setText('#conflict-btn-skip', t('conflictSkip'));
+  setText('#conflict-btn-replace', t('conflictReplace'));
+  setText('#conflict-btn-keep', t('conflictKeepBoth'));
+
+  // Drop stack & preview & Quick Look
+  setText('#ds-btn-move', t('dsMoveHere'));
+  setText('#ds-btn-copy', t('dsCopyHere'));
+  setText('#preview-placeholder p', t('previewPlaceholder'));
+  setText('#ql-footer-hint', t('qlCloseHint'));
+}
+
+/* ── Quiet Native macOS Toast System ────────────────────────────────────────── */
+function showToast(message, type = 'info', duration = 2600) {
+  const container = document.getElementById('toast-container');
+  if (!container || !message) return;
+
+  // Keep stack calm (max 3 visible toasts)
+  while (container.children.length >= 3) {
+    container.firstElementChild?.remove();
+  }
+
+  const toast = document.createElement('div');
+  toast.className = `fv-toast fv-toast--${type}`;
+  toast.setAttribute('role', type === 'error' ? 'alert' : 'status');
+
+  const iconEl = document.createElement('span');
+  iconEl.className = 'fv-toast-icon';
+  iconEl.setAttribute('aria-hidden', 'true');
+  iconEl.textContent = type === 'success' ? '✓' : (type === 'error' ? '⚠' : 'ℹ');
+
+  const msgEl = document.createElement('span');
+  msgEl.className = 'fv-toast-msg';
+  msgEl.textContent = String(message);
+
+  toast.appendChild(iconEl);
+  toast.appendChild(msgEl);
+  container.appendChild(toast);
+
+  requestAnimationFrame(() => toast.classList.add('is-visible'));
+
+  const dismiss = () => {
+    if (toast._dismissed) return;
+    toast._dismissed = true;
+    toast.classList.remove('is-visible');
+    toast.classList.add('is-leaving');
+    setTimeout(() => toast.remove(), 170);
+  };
+
+  toast.addEventListener('click', dismiss);
+  setTimeout(dismiss, duration);
+}
+
+/* ── Conflict Resolution Sheet Modal ────────────────────────────────────────── */
+let _conflictResolver = null;
+
+function closeConflictModal(result = null) {
+  const overlay = document.getElementById('conflict-overlay');
+  if (!overlay || overlay.classList.contains('hidden')) return;
+  overlay.classList.add('hidden');
+  const resolve = _conflictResolver;
+  _conflictResolver = null;
+  if (resolve) resolve(result);
+}
+
+function openConflictModal(conflicts, destDir) {
+  return new Promise((resolve) => {
+    const overlay = document.getElementById('conflict-overlay');
+    const titleEl = document.getElementById('conflict-title');
+    const descEl  = document.getElementById('conflict-desc');
+    const listEl  = document.getElementById('conflict-list');
+    const keepBtn = document.getElementById('conflict-btn-keep');
+
+    if (!overlay || !titleEl || !descEl || !listEl) {
+      resolve('keep-both');
+      return;
+    }
+
+    if (_conflictResolver) _conflictResolver(null);
+    _conflictResolver = resolve;
+
+    const count = conflicts.length;
+    const destName = destDir === '/' ? 'Macintosh HD' : (window.api.basename(destDir) || destDir);
+    titleEl.textContent = count === 1
+      ? t('conflictTitleSingle')
+      : tf('conflictTitleMulti', { n: count });
+    descEl.textContent = count === 1
+      ? tf('conflictDescSingle', { dest: destName })
+      : tf('conflictDescMulti', { dest: destName });
+
+    listEl.innerHTML = conflicts.map(name => `
+      <div class="conflict-file-row" role="listitem">
+        <span aria-hidden="true">${fileIcon(name, false)}</span>
+        <span class="conflict-file-name" title="${escapeHTML(name)}">${escapeHTML(name)}</span>
+      </div>
+    `).join('');
+
+    overlay.classList.remove('hidden');
+    requestAnimationFrame(() => keepBtn?.focus());
+  });
+}
+
+(function bindConflictModalControls() {
+  document.getElementById('conflict-btn-cancel')?.addEventListener('click', () => closeConflictModal(null));
+  document.getElementById('conflict-btn-skip')?.addEventListener('click', () => closeConflictModal('skip'));
+  document.getElementById('conflict-btn-replace')?.addEventListener('click', () => closeConflictModal('replace'));
+  document.getElementById('conflict-btn-keep')?.addEventListener('click', () => closeConflictModal('keep-both'));
+  document.getElementById('conflict-overlay')?.addEventListener('click', (e) => {
+    if (e.target.id === 'conflict-overlay') closeConflictModal(null);
+  });
+})();
+
+/* ── Safe Copy / Move with Conflict Detection ───────────────────────────────── */
+async function safeFileTransfer(action, paths, destDir) {
+  const valid = (Array.isArray(paths) ? paths : [paths]).filter(p => p && p !== destDir);
+  if (!valid.length || !destDir) return { skipped: true };
+
+  let policy = null;
+  if (typeof window.api.checkConflicts === 'function') {
+    const conflicts = await window.api.checkConflicts(valid, destDir);
+    if (Array.isArray(conflicts) && conflicts.length > 0) {
+      policy = await openConflictModal(conflicts, destDir);
+      if (!policy) return { cancelled: true };
+    }
+  }
+
+  const res = await window.api[action](valid, destDir, policy);
+  if (res && res.error) {
+    showToast(`${t('errorPrefix')}: ${res.error}`, 'error');
+    return res;
+  }
+
+  if (policy === 'skip') {
+    showToast(t('toastSkipped'), 'info');
+  } else {
+    showToast(tf(action === 'copy' ? 'toastCopiedCount' : 'toastMovedCount', { n: valid.length }), 'success');
+  }
+  return res || { success: true };
+}
+
+/* ── Undo Stack & Inline Rename Helpers ─────────────────────────────────────── */
+const undoStack = [];
+
+function pushUndo(type, payload) {
+  undoStack.push({ type, payload, ts: Date.now() });
+  if (undoStack.length > 30) undoStack.shift();
+}
+
+async function performUndo() {
+  if (!undoStack.length) {
+    showToast(t('toastUndoEmpty'), 'info');
+    return;
+  }
+  const op = undoStack.pop();
+  try {
+    if (op.type === 'rename' && op.payload?.oldPath && op.payload?.newPath) {
+      const oldName = window.api.basename(op.payload.oldPath);
+      const res = await originalApi.rename(op.payload.newPath, oldName);
+      if (res && res.error) showToast(`${t('errorPrefix')}: ${res.error}`, 'error');
+      else { showToast(t('toastUndoDone'), 'success'); await reloadCurrentDir(); }
+      return;
+    }
+    if (op.type === 'move' && Array.isArray(op.payload?.moves)) {
+      for (const m of op.payload.moves) {
+        const origDir = window.api.dirname(m.from);
+        await originalApi.move([m.to], origDir, 'keep-both');
+      }
+      showToast(t('toastUndoDone'), 'success');
+      await reloadCurrentDir();
+      return;
+    }
+    if (op.type === 'copy' && Array.isArray(op.payload?.copies)) {
+      await window.api.trashItem(op.payload.copies);
+      showToast(t('toastUndoDone'), 'success');
+      await reloadCurrentDir();
+      return;
+    }
+    showToast(t('toastUndoEmpty'), 'info');
+  } catch (err) {
+    showToast(`${t('errorPrefix')}: ${err.message || err}`, 'error');
+  }
+}
+
+function startRename(entry) {
+  if (!entry || state.renaming) return;
+  const rowEl = document.querySelector(`#file-list .file-item[data-path="${CSS.escape(entry.fullPath)}"]`);
+  if (!rowEl) return;
+  const nameEl = rowEl.querySelector('.file-name-text') || rowEl.querySelector('.col-name');
+  if (!nameEl) return;
+
+  state.renaming = true;
+  const originalName = entry.name;
+  const input = document.createElement('input');
+  input.type = 'text';
+  input.className = 'inline-rename-input';
+  input.value = originalName;
+  input.spellcheck = false;
+
+  const originalDisplay = nameEl.style.display;
+  nameEl.style.display = 'none';
+  nameEl.parentElement.insertBefore(input, nameEl.nextSibling);
+  input.focus();
+
+  const dotIdx = !entry.isDir ? originalName.lastIndexOf('.') : -1;
+  if (dotIdx > 0) input.setSelectionRange(0, dotIdx);
+  else input.select();
+
+  let finished = false;
+  const finish = async (commit) => {
+    if (finished) return;
+    finished = true;
+    const newName = input.value.trim();
+    input.remove();
+    nameEl.style.display = originalDisplay;
+    state.renaming = false;
+
+    if (commit && newName && newName !== originalName) {
+      const res = await window.api.rename(entry.fullPath, newName);
+      if (res && res.error) {
+        showToast(`${t('errorPrefix')}: ${res.error}`, 'error');
+      } else {
+        showToast(t('toastRenamed'), 'success');
+        await reloadCurrentDir();
+      }
+    }
+  };
+
+  input.addEventListener('click', (e) => e.stopPropagation());
+  input.addEventListener('dblclick', (e) => e.stopPropagation());
+  input.addEventListener('keydown', (e) => {
+    e.stopPropagation();
+    if (e.key === 'Enter') { e.preventDefault(); finish(true); }
+    else if (e.key === 'Escape') { e.preventDefault(); finish(false); }
+  });
+  input.addEventListener('blur', () => finish(true));
+}
+
+async function toggleHiddenFiles() {
+  state.showHidden = !state.showHidden;
+  saveSettings();
+  await reloadCurrentDir(true);
+  if (isSplitMode && secondaryPath) await loadSecondaryPane(secondaryPath);
+  if (!document.getElementById('settings-panel')?.classList.contains('hidden')) {
+    renderSettings();
+  }
+  showToast(state.showHidden ? t('toastHiddenShown') : t('toastHiddenHidden'), 'info');
 }
 
 /* ── File type utils ─────────────────────────────────────────────────────────── */
@@ -160,29 +867,44 @@ function isImage(n)    { return IMAGE_EXTS.has(getExt(n)); }
 function isVideo(n)    { return VIDEO_EXTS.has(getExt(n)); }
 function isText(n)     { return TEXT_EXTS.has(getExt(n)); }
 function isPDF(n)      { return getExt(n)==='pdf'; }
+function isArchive(n)  {
+  const lower = String(n || '').toLowerCase();
+  return lower.endsWith('.zip') || lower.endsWith('.tar') || lower.endsWith('.tar.gz') || lower.endsWith('.tgz') || lower.endsWith('.tar.bz2') || lower.endsWith('.tar.xz');
+}
 
 function fileTypeLabel(name, isDir) {
-  if (isDir) return 'Carpeta';
+  if (isDir) return t('kindFolder');
   const e=getExt(name);
-  const M={mp3:'Audio MP3',wav:'Audio WAV',flac:'Audio FLAC',aif:'Audio AIFF',aiff:'Audio AIFF',m4a:'Audio M4A',ogg:'Audio OGG',mp4:'Video MP4',mov:'Video QuickTime',avi:'Video AVI',mkv:'Video MKV',webm:'Video WebM',jpg:'Imagen JPEG',jpeg:'Imagen JPEG',png:'Imagen PNG',gif:'Imagen GIF',webp:'Imagen WebP',svg:'SVG',heic:'Imagen HEIC',pdf:'PDF',doc:'Word',docx:'Word',txt:'Texto',md:'Markdown',xls:'Excel',xlsx:'Excel',csv:'CSV',zip:'ZIP',rar:'RAR',app:'Aplicación',dmg:'Imagen de disco',js:'JavaScript',ts:'TypeScript',py:'Python',html:'HTML',css:'CSS',json:'JSON',sh:'Shell Script',swift:'Swift',kt:'Kotlin',rs:'Rust',go:'Go',java:'Java',c:'C',cpp:'C++'};
-  return M[e]||(e?e.toUpperCase():'Archivo');
+  const isEn = state.lang === 'en';
+  const M = {
+    mp3:'Audio MP3', wav:'Audio WAV', flac:'Audio FLAC', aif:'Audio AIFF', aiff:'Audio AIFF', m4a:'Audio M4A', ogg:'Audio OGG',
+    mp4:'Video MP4', mov:'Video QuickTime', avi:'Video AVI', mkv:'Video MKV', webm:'Video WebM',
+    jpg: isEn ? 'JPEG Image' : 'Imagen JPEG', jpeg: isEn ? 'JPEG Image' : 'Imagen JPEG',
+    png: isEn ? 'PNG Image' : 'Imagen PNG', gif: isEn ? 'GIF Image' : 'Imagen GIF',
+    webp: isEn ? 'WebP Image' : 'Imagen WebP', svg:'SVG', heic: isEn ? 'HEIC Image' : 'Imagen HEIC',
+    pdf:'PDF', doc:'Word', docx:'Word', txt: t('kindText'), md:'Markdown',
+    xls:'Excel', xlsx:'Excel', csv:'CSV', zip:'ZIP', rar:'RAR', tar:'TAR', gz:'GZIP', tgz:'TGZ',
+    app: t('kindApp'), dmg: t('kindDiskImage'),
+    js:'JavaScript', ts:'TypeScript', py:'Python', html:'HTML', css:'CSS', json:'JSON',
+    sh:'Shell Script', swift:'Swift', kt:'Kotlin', rs:'Rust', go:'Go', java:'Java', c:'C', cpp:'C++'
+  };
+  return M[e]||(e?e.toUpperCase():t('kindFile'));
 }
 function fileIcon(name, isDir) {
   if (isDir) return '📁';
   const e=getExt(name);
-  const M={mp3:'🎵',wav:'🎵',flac:'💿',aif:'🎵',aiff:'🎵',m4a:'🎵',ogg:'🎵',mp4:'🎬',mov:'🎬',avi:'🎬',mkv:'🎬',webm:'🎬',jpg:'🖼️',jpeg:'🖼️',png:'🖼️',gif:'🖼️',webp:'🖼️',svg:'🖼️',heic:'🖼️',pdf:'📄',doc:'📝',docx:'📝',txt:'📝',md:'📝',xls:'📊',xlsx:'📊',csv:'📊',zip:'🗜️',rar:'🗜️',tar:'🗜️',gz:'🗜️',app:'⚙️',dmg:'💿',pkg:'📦',js:'📜',ts:'📜',py:'🐍',html:'🌐',css:'🎨',json:'📋',sh:'🖥️',swift:'🍎',kt:'🤖',rs:'🦀',go:'🐹',java:'☕',c:'⚡',cpp:'⚡'};
+  const M={mp3:'🎵',wav:'🎵',flac:'💿',aif:'🎵',aiff:'🎵',m4a:'🎵',ogg:'🎵',mp4:'🎬',mov:'🎬',avi:'🎬',mkv:'🎬',webm:'🎬',jpg:'🖼️',jpeg:'🖼️',png:'🖼️',gif:'🖼️',webp:'🖼️',svg:'🖼️',heic:'🖼️',pdf:'📄',doc:'📝',docx:'📝',txt:'📝',md:'📝',xls:'📊',xlsx:'📊',csv:'📊',zip:'🗜️',rar:'🗜️',tar:'🗜️',gz:'🗜️',tgz:'🗜️',bz2:'🗜️',xz:'🗜️',app:'⚙️',dmg:'💿',pkg:'📦',js:'📜',ts:'📜',py:'🐍',html:'🌐',css:'🎨',json:'📋',sh:'🖥️',swift:'🍎',kt:'🤖',rs:'🦀',go:'🐹',java:'☕',c:'⚡',cpp:'⚡'};
   return M[e]||'📄';
 }
 function audioArt(n) { return ['flac','alac'].includes(getExt(n))?'💿':['wav','aif','aiff'].includes(getExt(n))?'🎤':'🎵'; }
 
 function formatSize(b) { if(!b&&b!==0)return'—'; if(b<1024)return`${b} B`; if(b<1024**2)return`${(b/1024).toFixed(1)} KB`; if(b<1024**3)return`${(b/1024**2).toFixed(1)} MB`; return`${(b/1024**3).toFixed(2)} GB`; }
-function formatDate(iso) { if(!iso)return'—'; return new Date(iso).toLocaleDateString('es-CL',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'}); }
+function formatDate(iso) { if(!iso)return'—'; return new Date(iso).toLocaleDateString(state.lang === 'en' ? 'en-US' : 'es-CL',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'}); }
 function formatTime(s)  { if(isNaN(s))return'—'; return`${Math.floor(s/60)}:${Math.floor(s%60).toString().padStart(2,'0')}`; }
-function escapeHTML(s)  { return String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
 function mediaUrl(p)    { return window.api?.toMediaUrl ? window.api.toMediaUrl(p) : ('file://' + encodeURI(p).replace(/#/g, '%23')); }
 
 /* ── Persistence ─────────────────────────────────────────────────────────────── */
-function setTheme(t) { document.documentElement.dataset.theme = t; }
+function setTheme(themeId) { document.documentElement.dataset.theme = themeId; }
 function loadSettings() {
   try {
     const s = JSON.parse(localStorage.getItem('fv-settings')||'{}');
@@ -218,7 +940,35 @@ function saveSettings() {
 function loadFavorites() { try { const s=localStorage.getItem('fv-favorites'); return s?JSON.parse(s):null; } catch(_){return null;} }
 function saveFavorites() { localStorage.setItem('fv-favorites',JSON.stringify(state.favorites)); }
 function getDefaultFavorites(h) {
-  return [{label:'Escritorio',path:h.desktop,icon:'🖥️'},{label:'Descargas',path:h.downloads,icon:'⬇️'},{label:'Documentos',path:h.documents,icon:'📄'},{label:'Imágenes',path:h.pictures,icon:'🖼️'},{label:'Música',path:h.music,icon:'🎵'},{label:'Películas',path:h.movies,icon:'🎬'},{label:'Aplicaciones',path:h.applications,icon:'🚀'}].filter(f=>f.path);
+  return [
+    { key:'desktop',      label:t('desktop'),      path:h.desktop,      icon:'🖥️' },
+    { key:'downloads',    label:t('downloads'),    path:h.downloads,    icon:'⬇️' },
+    { key:'documents',    label:t('documents'),    path:h.documents,    icon:'📄' },
+    { key:'pictures',     label:t('pictures'),     path:h.pictures,     icon:'🖼️' },
+    { key:'music',        label:t('music'),        path:h.music,        icon:'🎵' },
+    { key:'movies',       label:t('movies'),       path:h.movies,       icon:'🎬' },
+    { key:'applications', label:t('applications'), path:h.applications, icon:'🚀' },
+  ].filter(f=>f.path);
+}
+function getFavoriteDisplayLabel(fav) {
+  if (!fav) return '';
+  if (fav.customLabel) return fav.label;
+  const h = state.homeDirs || {};
+  const defaults = [
+    ['desktop', h.desktop, ['Escritorio', 'Desktop']],
+    ['downloads', h.downloads, ['Descargas', 'Downloads']],
+    ['documents', h.documents, ['Documentos', 'Documents']],
+    ['pictures', h.pictures, ['Imágenes', 'Pictures']],
+    ['music', h.music, ['Música', 'Music']],
+    ['movies', h.movies, ['Películas', 'Movies']],
+    ['applications', h.applications, ['Aplicaciones', 'Applications']],
+  ];
+  for (const [key, path, stdLabels] of defaults) {
+    if ((fav.key === key || (path && fav.path === path)) && (!fav.label || stdLabels.includes(fav.label))) {
+      return t(key);
+    }
+  }
+  return fav.label;
 }
 
 /* ── Sort & filter (applied to any entries array) ────────────────────────────── */
@@ -228,12 +978,15 @@ function sortAndFilterEntries(entries) {
   let list  = [...entries];
   if (state.smartFilter) {
     const exts = {
-      image: ["png", "jpg", "jpeg", "gif", "webp", "svg", "bmp"],
-      audio: ["mp3", "wav", "m4a", "flac", "ogg"],
-      video: ["mp4", "mkv", "mov", "avi", "webm"],
+      image: ["png", "jpg", "jpeg", "gif", "webp", "svg", "bmp", "heic", "avif"],
+      audio: ["mp3", "wav", "m4a", "flac", "ogg", "aif", "aiff"],
+      video: ["mp4", "mkv", "mov", "avi", "webm", "m4v"],
       doc: ["pdf", "doc", "docx", "xls", "xlsx", "txt", "md", "csv"]
     }[state.smartFilter];
     if (exts) list = list.filter(e => e.isDir || exts.includes(e.name.split('.').pop().toLowerCase()));
+  }
+  if (state.tagFilter) {
+    list = list.filter(e => state.fileTags[e.fullPath] === state.tagFilter);
   }
   if (!state.showHidden) list=list.filter(e=>!e.name.startsWith('.'));
   if (state.searchQuery && !state.searchResults) { const q=state.searchQuery.toLowerCase(); list=list.filter(e=>e.name.toLowerCase().includes(q)); }
@@ -302,7 +1055,7 @@ function renderColHeaders() {
     th.className = `col-head col-${colId}${colId === state.sort.col ? ' sorted' : ''}`;
     th.dataset.col = colId;
 
-    const label  = document.createElement('span'); label.textContent = def.label;
+    const label  = document.createElement('span'); label.textContent = t('col_' + colId);
     const sortIco = document.createElement('span'); sortIco.className = 'col-sort-icon';
     sortIco.innerHTML = colId === state.sort.col
       ? (state.sort.dir === 'asc'
@@ -379,7 +1132,7 @@ function formatPathDisplay(path) {
     const rel = path.split('com~apple~CloudDocs').pop().replace(/^\//, '');
     return rel ? `iCloud: ${rel}` : 'iCloud Drive';
   }
-  if (state.homeDirs.home && path === state.homeDirs.home) return 'Inicio (Home)';
+  if (state.homeDirs.home && path === state.homeDirs.home) return t('homeFull');
   const last = path.split('/').filter(Boolean).pop();
   return last || path;
 }
@@ -400,13 +1153,13 @@ function buildRecentsSection() {
   header.className = 'sidebar-section-header';
   const title = document.createElement('div');
   title.className = 'sidebar-section-title';
-  title.textContent = 'Recientes';
+  title.textContent = t('recents');
 
   const actions = document.createElement('div');
   actions.className = 'sidebar-header-actions';
   const clearBtn = document.createElement('button');
   clearBtn.className = 'sidebar-header-btn';
-  clearBtn.title = 'Borrar recientes';
+  clearBtn.title = t('clearRecents');
   clearBtn.innerHTML = `<span style="font-size:10px;">✕</span>`;
   clearBtn.addEventListener('click', (e) => {
     e.stopPropagation();
@@ -437,11 +1190,11 @@ function buildRecentsSection() {
   });
 
   const frequentsSection = document.getElementById('frequents-section');
-  const homeSection = document.getElementById('home-section');
+  const locSection = document.getElementById('locations-section');
   if (frequentsSection) {
     inner.insertBefore(section, frequentsSection);
-  } else if (homeSection) {
-    inner.insertBefore(section, homeSection);
+  } else if (locSection) {
+    inner.insertBefore(section, locSection);
   } else {
     inner.appendChild(section);
   }
@@ -463,13 +1216,13 @@ function buildFrequentsSection() {
   header.className = 'sidebar-section-header';
   const title = document.createElement('div');
   title.className = 'sidebar-section-title';
-  title.textContent = 'Más Frecuentes';
+  title.textContent = t('frequents');
 
   const actions = document.createElement('div');
   actions.className = 'sidebar-header-actions';
   const clearBtn = document.createElement('button');
   clearBtn.className = 'sidebar-header-btn';
-  clearBtn.title = 'Borrar frecuentes';
+  clearBtn.title = t('clearFrequents');
   clearBtn.innerHTML = `<span style="font-size:10px;">✕</span>`;
   clearBtn.addEventListener('click', (e) => {
     e.stopPropagation();
@@ -499,9 +1252,9 @@ function buildFrequentsSection() {
     section.appendChild(el);
   });
 
-  const homeSection = document.getElementById('home-section');
-  if (homeSection) {
-    inner.insertBefore(section, homeSection);
+  const locSection = document.getElementById('locations-section');
+  if (locSection) {
+    inner.insertBefore(section, locSection);
   } else {
     inner.appendChild(section);
   }
@@ -521,12 +1274,101 @@ function sidebarIconSVG(iconOrKey) {
     '☁️': `<svg ${s}><path d="M4.6 12.2h7.1a2.6 2.6 0 0 0 .4-5.1A3.9 3.9 0 0 0 4.6 6a3.1 3.1 0 0 0 0 6.2z"/></svg>`,
     '🗑️': `<svg ${s}><path d="M3 4.4h10M6 4.4V3h4v1.4M4.3 4.4l.7 8.8h6l.7-8.8"/></svg>`,
     '📁': `<svg ${s}><path d="M2 4.5A1.5 1.5 0 0 1 3.5 3h3l1.4 1.5h4.6A1.5 1.5 0 0 1 14 6v5.5a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 2 11.5v-7z"/></svg>`,
+    'drive-ext': `<svg ${s}><rect x="2.2" y="4.2" width="11.6" height="7.6" rx="1.8"/><path d="M4.5 9.2h3.2"/><circle cx="11.2" cy="9.2" r="0.8" fill="currentColor" stroke="none"/></svg>`,
+    'drive-int': `<svg ${s}><rect x="2.2" y="3" width="11.6" height="10" rx="1.8"/><line x1="2.5" y1="9.6" x2="13.5" y2="9.6"/><circle cx="11.2" cy="11.3" r="0.7" fill="currentColor" stroke="none"/></svg>`,
   };
   return map[iconOrKey] || map['📁'];
 }
 
+function ejectSVG() {
+  return `<svg width="11" height="11" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M6 2.4L10 7.2H2L6 2.4Z" fill="currentColor"/><rect x="2" y="8.8" width="8" height="1.4" rx="0.6" fill="currentColor"/></svg>`;
+}
+
 function macFolderSVG() {
   return `<svg class="mac-folder-svg" width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M1.6 4.2A1.4 1.4 0 0 1 3 2.8h3.1c.4 0 .78.17 1.05.46l.95 1.04H13a1.4 1.4 0 0 1 1.4 1.4v6.1A1.4 1.4 0 0 1 13 13.2H3a1.4 1.4 0 0 1-1.4-1.4V4.2z" fill="var(--folder-color)"/><path d="M1.6 5.4h12.8v6.4a1.4 1.4 0 0 1-1.4 1.4H3a1.4 1.4 0 0 1-1.4-1.4V5.4z" fill="var(--folder-front)"/></svg>`;
+}
+
+function createVolumeItem(vol) {
+  const el = document.createElement('div');
+  el.className = 'sidebar-item volume-item';
+  el.dataset.path = vol.path;
+
+  const row = document.createElement('div');
+  row.className = 'sidebar-item-row';
+
+  const sp = document.createElement('span');
+  sp.className = 'drag-handle drag-handle--hidden';
+  const ch = document.createElement('span');
+  ch.className = 'sidebar-chevron';
+  const ic = document.createElement('span');
+  ic.className = 'sidebar-icon';
+  ic.innerHTML = sidebarIconSVG(vol.isExternal ? 'drive-ext' : 'drive-int');
+  const lb = document.createElement('span');
+  lb.className = 'sidebar-label';
+  lb.textContent = vol.name;
+  lb.title = vol.path;
+
+  row.appendChild(sp);
+  row.appendChild(ch);
+  row.appendChild(ic);
+  row.appendChild(lb);
+
+  if (vol.isExternal !== false && vol.path && vol.path !== '/') {
+    const ejectBtn = document.createElement('button');
+    ejectBtn.type = 'button';
+    ejectBtn.className = 'sidebar-volume-eject';
+    ejectBtn.title = t('eject');
+    ejectBtn.setAttribute('aria-label', `${t('eject')} ${vol.name}`);
+    ejectBtn.innerHTML = ejectSVG();
+    ejectBtn.addEventListener('click', async (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const res = await window.api.ejectVolume(vol.path);
+      if (res && res.error) {
+        showToast(`${t('toastEjectError')}: ${res.error}`, 'error');
+      } else {
+        showToast(tf('toastEjected', { name: vol.name }), 'success');
+        const wasInside = state.currentPath && (state.currentPath === vol.path || state.currentPath.startsWith(vol.path + '/'));
+        await buildSidebar();
+        if (wasInside) {
+          navigateTo(state.homeDirs.home || '/');
+        }
+      }
+    });
+    row.appendChild(ejectBtn);
+  }
+
+  row.addEventListener('click', (e) => {
+    e.stopPropagation();
+    selectSidebarItem(el);
+    navigateTo(vol.path);
+  });
+
+  el.addEventListener('dragover', (e) => {
+    if (e.dataTransfer.types.includes('application/json')) {
+      e.preventDefault(); e.stopPropagation();
+      e.dataTransfer.dropEffect = e.altKey ? 'copy' : 'move';
+      el.classList.add('drag-over');
+    }
+  });
+  el.addEventListener('dragleave', () => el.classList.remove('drag-over'));
+  el.addEventListener('drop', async (e) => {
+    e.preventDefault(); e.stopPropagation();
+    el.classList.remove('drag-over');
+    const paths = getDroppedPaths(e);
+    const valid = paths.filter(p => p !== vol.path);
+    if (valid.length) {
+      const action = e.altKey ? 'copy' : 'move';
+      const res = await safeFileTransfer(action, valid, vol.path);
+      if (!res?.cancelled && !res?.error) {
+        if (action === 'move') { valid.forEach(p => dropStackPaths.delete(p)); updateDropStack(); }
+        await reloadCurrentDir();
+      }
+    }
+  });
+
+  el.appendChild(row);
+  return el;
 }
 
 async function buildSidebar() {
@@ -536,13 +1378,20 @@ async function buildSidebar() {
   buildRecentsSection();
   buildFrequentsSection();
 
-  // Unified macOS Finder "Ubicaciones" section (Home + iCloud + Trash)
-  const locSection = makeSection(state.lang === 'en' ? 'Locations' : 'Ubicaciones');
+  // Unified macOS Finder "Ubicaciones" / "Locations" section (Home + iCloud + Volumes + Trash)
+  const locSection = makeSection(t('locations'));
   locSection.id = 'locations-section';
   locSection.appendChild(await createExpandableItem(t('home'), state.homeDirs.home, '🏠'));
 
   if (state.icloudPath) {
-    locSection.appendChild(await createExpandableItem('iCloud Drive', state.icloudPath, '☁️'));
+    locSection.appendChild(await createExpandableItem(t('icloud'), state.icloudPath, '☁️'));
+  }
+
+  const volumes = await (window.api.getVolumes ? window.api.getVolumes() : Promise.resolve([]));
+  if (Array.isArray(volumes) && volumes.length) {
+    volumes.forEach(vol => {
+      if (vol && vol.path) locSection.appendChild(createVolumeItem(vol));
+    });
   }
 
   const trashPath = state.homeDirs?.trash || (state.homeDirs?.home ? `${state.homeDirs.home}/.Trash` : null);
@@ -561,7 +1410,9 @@ async function buildSidebar() {
       trashItem.classList.remove('drag-over');
       const paths = getDroppedPaths(e);
       if (paths.length) {
-        await window.api.trashItem(paths);
+        const res = await window.api.trashItem(paths);
+        if (res && res.error) showToast(`${t('errorPrefix')}: ${res.error}`, 'error');
+        else showToast(tf('toastTrashed', { n: paths.length }), 'info');
         paths.forEach(p => dropStackPaths.delete(p));
         updateDropStack();
         await reloadCurrentDir();
@@ -591,25 +1442,25 @@ function buildFavoritesSection() {
   document.getElementById('fav-section')?.remove();
   const section = document.createElement('div'); section.className='sidebar-section'; section.id='fav-section';
   const header  = document.createElement('div'); header.className='sidebar-section-header';
-  const title   = document.createElement('div'); title.className='sidebar-section-title'; title.textContent='Favoritos';
-  
+  const title   = document.createElement('div'); title.className='sidebar-section-title'; title.textContent=t('favorites');
+
   const actions = document.createElement('div'); actions.className='sidebar-header-actions';
 
   const expandAllBtn = document.createElement('button');
   expandAllBtn.className = 'sidebar-header-btn';
-  expandAllBtn.title = 'Expandir todo';
+  expandAllBtn.title = t('expandAll');
   expandAllBtn.innerHTML = `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>`;
   expandAllBtn.addEventListener('click', expandAllSidebar);
 
   const collapseAllBtn = document.createElement('button');
   collapseAllBtn.className = 'sidebar-header-btn';
-  collapseAllBtn.title = 'Compactar todo';
+  collapseAllBtn.title = t('collapseAll');
   collapseAllBtn.innerHTML = `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 14 10 14 10 20"/><polyline points="20 10 14 10 14 4"/><line x1="14" y1="10" x2="21" y2="3"/><line x1="3" y1="21" x2="10" y2="14"/></svg>`;
   collapseAllBtn.addEventListener('click', collapseAllSidebar);
 
   const addBtn = document.createElement('button');
   addBtn.className = 'sidebar-add-btn';
-  addBtn.title = 'Agregar carpeta';
+  addBtn.title = t('addFolder');
   addBtn.innerHTML = `<svg width="11" height="11" viewBox="0 0 11 11" fill="none"><path d="M5.5 1v9M1 5.5h9" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>`;
   addBtn.addEventListener('click', addFavoriteFolder);
 
@@ -618,7 +1469,7 @@ function buildFavoritesSection() {
   actions.appendChild(addBtn);
 
   header.appendChild(title); header.appendChild(actions); section.appendChild(header);
-  if (!state.favorites.length) { const h=document.createElement('div'); h.className='fav-empty-hint'; h.textContent='Haz clic en + para agregar'; section.appendChild(h); }
+  if (!state.favorites.length) { const h=document.createElement('div'); h.className='fav-empty-hint'; h.textContent=t('favEmptyHint'); section.appendChild(h); }
   else state.favorites.forEach((fav,idx)=>section.appendChild(createFavoriteItem(fav,idx)));
   const first=inner.querySelector('.sidebar-section:not(#fav-section)');
   first?inner.insertBefore(section,first):inner.appendChild(section);
@@ -638,7 +1489,7 @@ async function expandAllSidebar() {
         if (el._subdirs) {
           await expandItem(el, sub, el._subdirs);
         } else if (el.dataset.path) {
-          const s = await window.api.readdir(el.dataset.path).catch(()=>[]);
+          const s = await window.api.readdir(el.dataset.path, state.showHidden).catch(()=>[]);
           if (s && s.length) await expandItem(el, sub, s);
         }
       }
@@ -654,38 +1505,12 @@ function createFavoriteItem(fav, idx) {
   dh.innerHTML=`<svg width="9" height="13" viewBox="0 0 9 13" fill="none"><circle cx="2.5" cy="2.5" r="1.1" fill="currentColor"/><circle cx="6.5" cy="2.5" r="1.1" fill="currentColor"/><circle cx="2.5" cy="6.5" r="1.1" fill="currentColor"/><circle cx="6.5" cy="6.5" r="1.1" fill="currentColor"/><circle cx="2.5" cy="10.5" r="1.1" fill="currentColor"/><circle cx="6.5" cy="10.5" r="1.1" fill="currentColor"/></svg>`;
   const ch=document.createElement('span'); ch.className='sidebar-chevron'; ch.innerHTML=chevronSVG();
   const ic=document.createElement('span'); ic.className='sidebar-icon'; ic.innerHTML=sidebarIconSVG(fav.icon);
-  const lb=document.createElement('span'); lb.className='sidebar-label'; lb.textContent=fav.label;
+  const lb=document.createElement('span'); lb.className='sidebar-label'; lb.textContent=getFavoriteDisplayLabel(fav);
   const row=document.createElement('div'); row.className='sidebar-item-row';
   row.appendChild(dot); row.appendChild(dh); row.appendChild(ch); row.appendChild(ic); row.appendChild(lb);
   el.appendChild(row);
   const sub=document.createElement('div'); sub.className='sidebar-subtree'; el.appendChild(sub);
-  window.api.readdir(fav.path).then(s=>{if(s?.length){el.classList.add('has-children');el._subdirs=s;}}).catch(()=>{});
-  el.addEventListener('dragover',(e)=>{
-    if(e.dataTransfer.types.includes('application/json')) {
-      e.preventDefault(); e.stopPropagation();
-      e.dataTransfer.dropEffect = e.altKey ? 'copy' : 'move';
-      document.querySelectorAll('.drag-over').forEach(x=>x.classList.remove('drag-over'));
-      el.classList.add('drag-over');
-    }
-  });
-  el.addEventListener('dragleave',()=>el.classList.remove('drag-over'));
-  el.addEventListener('drop',async(e)=>{
-    e.preventDefault(); e.stopPropagation();
-    el.classList.remove('drag-over');
-    if(!e.dataTransfer.types.includes('application/json')) return;
-    try {
-      const raw = e.dataTransfer.getData('application/json');
-      if(!raw) return;
-      const data = JSON.parse(raw);
-      const valid = data.filter(p => p !== fav.path);
-      if(valid.length) {
-        const action = e.altKey ? 'copy' : 'move';
-        const res = await window.api[action](valid, fav.path);
-        if (res && res.error) alert('Error: ' + res.error);
-        await reloadCurrentDir();
-      }
-    } catch(err) {}
-  });
+  window.api.readdir(fav.path, state.showHidden).then(s=>{if(s?.length){el.classList.add('has-children');el._subdirs=s;}}).catch(()=>{});
 
   // Chevron click: only expand/collapse
   ch.style.cursor = 'pointer';
@@ -702,7 +1527,7 @@ function createFavoriteItem(fav, idx) {
     e.stopPropagation();
     selectSidebarItem(el); navigateTo(fav.path);
   });
-  el.addEventListener('contextmenu',(e)=>{e.preventDefault(); e.stopPropagation();e.stopPropagation();showSidebarCtx(e.clientX,e.clientY,parseInt(el.dataset.idx,10),fav);});
+  el.addEventListener('contextmenu',(e)=>{e.preventDefault(); e.stopPropagation();showSidebarCtx(e.clientX,e.clientY,parseInt(el.dataset.idx,10),fav);});
   el.addEventListener('dragstart',(e)=>{state.dragSrcEl=el;el.classList.add('dragging');e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain',idx);});
   el.addEventListener('dragend',()=>{el.classList.remove('dragging');document.querySelectorAll('.drag-over').forEach(x=>x.classList.remove('drag-over'));state.dragSrcEl=null;});
   el.addEventListener('dragover',(e)=>{
@@ -727,11 +1552,13 @@ function createFavoriteItem(fav, idx) {
         const valid = data.filter(p => p !== fav.path);
         if(valid.length) {
           const action = e.altKey ? 'copy' : 'move';
-          const res = await window.api[action](valid, fav.path);
-          if(res && res.error) alert('Error: ' + res.error);
-          await reloadCurrentDir();
+          const res = await safeFileTransfer(action, valid, fav.path);
+          if(!res?.cancelled && !res?.error) {
+            if(action === 'move') { valid.forEach(p => dropStackPaths.delete(p)); updateDropStack(); }
+            await reloadCurrentDir();
+          }
         }
-      } catch(err) { alert('Catch error: ' + err.message); }
+      } catch(err) { showToast(`${t('errorPrefix')}: ${err.message}`, 'error'); }
       return;
     }
     if(!state.dragSrcEl||state.dragSrcEl===el)return;
@@ -753,7 +1580,7 @@ async function addFavoriteFolder() {
 
 async function createExpandableItem(label, dirPath, icon, isDir=true) {
   let subdirs=[]; 
-  if (isDir) { try{subdirs=await window.api.readdir(dirPath);}catch(_){} }
+  if (isDir) { try{subdirs=await window.api.readdir(dirPath, state.showHidden);}catch(_){} }
   const hasCh=isDir && subdirs.length>0;
   const el=document.createElement('div'); el.className=`sidebar-item${hasCh?' has-children':''}`; el.dataset.path=dirPath;
   const sp=document.createElement('span'); sp.className='drag-handle drag-handle--hidden';
@@ -766,11 +1593,18 @@ async function createExpandableItem(label, dirPath, icon, isDir=true) {
   row.appendChild(sp);row.appendChild(ch);row.appendChild(ic);row.appendChild(txt);
   el.appendChild(row);
   const sub=document.createElement('div'); sub.className='sidebar-subtree'; el.appendChild(sub);
-  
+
   // Hover & DND logic
   row.addEventListener('mouseenter',()=>{if(state.dragSrcEl&&state.dragSrcEl!==el)el.classList.add('drag-over');sp.classList.remove('drag-handle--hidden');});
   row.addEventListener('mouseleave',()=>{el.classList.remove('drag-over');sp.classList.add('drag-handle--hidden');});
-  el.addEventListener('dragover',(e)=>{if(state.dragSrcEl&&state.dragSrcEl!==el){e.preventDefault(); e.stopPropagation();e.dataTransfer.dropEffect='move';}});
+  el.addEventListener('dragover',(e)=>{
+    if (isDir && (e.dataTransfer.types.includes('application/json') || (state.dragSrcEl && state.dragSrcEl !== el))) {
+      e.preventDefault(); e.stopPropagation();
+      e.dataTransfer.dropEffect = e.altKey ? 'copy' : 'move';
+      el.classList.add('drag-over');
+    }
+  });
+  el.addEventListener('dragleave',()=>el.classList.remove('drag-over'));
   el.addEventListener('drop',async (e)=>{
     e.preventDefault(); e.stopPropagation();
     el.classList.remove('drag-over');
@@ -782,9 +1616,11 @@ async function createExpandableItem(label, dirPath, icon, isDir=true) {
       const valid = data.filter(p => p !== dirPath);
       if(valid.length) {
         const action = e.altKey ? 'copy' : 'move';
-        const res = await window.api[action](valid, dirPath);
-        if (res && res.error) alert('Error: ' + res.error);
-        await reloadCurrentDir();
+        const res = await safeFileTransfer(action, valid, dirPath);
+        if(!res?.cancelled && !res?.error) {
+          if(action === 'move') { valid.forEach(p => dropStackPaths.delete(p)); updateDropStack(); }
+          await reloadCurrentDir();
+        }
       }
     } catch(err) {}
   });
@@ -827,7 +1663,7 @@ async function expandItem(el, sub, subdirs) {
     if (sorted.length > 50) {
       const more = document.createElement('div');
       more.className = 'sidebar-item sidebar-more-btn';
-      more.innerHTML = `<div class="sidebar-item-row" style="padding-left:45px;color:rgba(255,255,255,0.4);font-size:11px;font-style:italic;cursor:pointer;">... ${sorted.length - 50} más</div>`;
+      more.innerHTML = `<div class="sidebar-item-row" style="padding-left:45px;color:rgba(255,255,255,0.4);font-size:11px;font-style:italic;cursor:pointer;">... ${sorted.length - 50} ${escapeHTML(t('moreItems'))}</div>`;
       more.addEventListener('click', async(e)=>{
         e.stopPropagation();
         more.remove();
@@ -847,7 +1683,7 @@ function showSidebarCtx(x,y,favIdx,fav) {
   removeCtx();
   const menu=document.createElement('div'); menu.id='ctx-menu';
   const colorRow=document.createElement('div'); colorRow.className='ctx-colors';
-  const cl=document.createElement('span'); cl.className='ctx-color-label'; cl.textContent='Etiqueta:'; colorRow.appendChild(cl);
+  const cl=document.createElement('span'); cl.className='ctx-color-label'; cl.textContent=t('ctxTagLabel'); colorRow.appendChild(cl);
   COLOR_OPTIONS.forEach(c=>{
     const btn=document.createElement('div'); btn.className='ctx-color-btn'; btn.style.background=c.bg||'rgba(255,255,255,.1)';
     if(c.label){btn.style.cssText='font-size:11px;display:flex;align-items:center;justify-content:center;color:var(--t2);border:1px solid var(--border);';btn.textContent=c.label;}
@@ -858,19 +1694,19 @@ function showSidebarCtx(x,y,favIdx,fav) {
   menu.appendChild(colorRow);
   menu.appendChild(mkSep());
 
-  const openTab=mkCtxItem('📑','Abrir en nueva pestaña');
+  const openTab=mkCtxItem('📑',t('ctxOpenNewTab'));
   openTab.addEventListener('click',()=>{removeCtx();openNewTab(fav.path);});
   menu.appendChild(openTab);
 
-  const openWin=mkCtxItem('🪟','Abrir en nueva ventana');
+  const openWin=mkCtxItem('🪟',t('ctxOpenNewWin'));
   openWin.addEventListener('click',()=>{removeCtx();window.api.newWindow(fav.path);});
   menu.appendChild(openWin);
   menu.appendChild(mkSep());
 
-  const ren=mkCtxItem('✏️','Renombrar'); ren.addEventListener('click',()=>{removeCtx();const n=prompt('Nuevo nombre:',fav.label);if(n?.trim()){state.favorites[favIdx].label=n.trim();saveFavorites();buildFavoritesSection();}});
+  const ren=mkCtxItem('✏️',t('ctxRename')); ren.addEventListener('click',()=>{removeCtx();const n=prompt(t('ctxPromptRename'),getFavoriteDisplayLabel(fav));if(n?.trim()){state.favorites[favIdx].label=n.trim();state.favorites[favIdx].customLabel=true;saveFavorites();buildFavoritesSection();}});
   menu.appendChild(ren);
   menu.appendChild(mkSep());
-  const rem=mkCtxItem('🗑️','Eliminar de Favoritos',true); rem.addEventListener('click',()=>{state.favorites.splice(favIdx,1);saveFavorites();buildFavoritesSection();removeCtx();});
+  const rem=mkCtxItem('🗑️',t('ctxRemoveFav'),true); rem.addEventListener('click',()=>{state.favorites.splice(favIdx,1);saveFavorites();buildFavoritesSection();removeCtx();});
   menu.appendChild(rem);
   document.body.appendChild(menu); positionMenu(menu,x,y);
   setTimeout(()=>document.addEventListener('click',removeCtx,{once:true}),0);
@@ -879,16 +1715,22 @@ function showSidebarCtx(x,y,favIdx,fav) {
 function showFileCtx(x,y,entry) {
   removeCtx(); // clear any html menus just in case
   const itemCount = state.selectedItems.size;
-  window.api.showContextMenu({ 
-    isDir: entry.isDir, 
-    canPaste: !!(window._clipboard && window._clipboard.paths.length > 0), 
-    itemCount 
+  const primary = entry || state.selectedFile;
+  const isArch = itemCount <= 1 && primary && !primary.isDir && isArchive(primary.name);
+  const currentTag = primary ? (state.fileTags[primary.fullPath] || null) : null;
+  window.api.showContextMenu({
+    isDir: !!primary?.isDir,
+    canPaste: !!(window._clipboard && window._clipboard.paths.length > 0),
+    itemCount,
+    lang: state.lang || 'es',
+    isArchive: !!isArch,
+    currentTag,
   });
 }
 
 function mkCtxItem(icon,label,destructive=false,disabled=false) {
   const el=document.createElement('div'); el.className=`ctx-item${destructive?' ctx-destructive':''}${disabled?' ctx-disabled':''}`;
-  el.innerHTML=`<span class="ctx-icon">${icon}</span>${label}`; return el;
+  el.innerHTML=`<span class="ctx-icon">${icon}</span>${escapeHTML(label)}`; return el;
 }
 function mkSep() { const s=document.createElement('div'); s.className='ctx-sep'; return s; }
 function positionMenu(menu,x,y) { menu.style.left=x+'px'; menu.style.top=y+'px'; requestAnimationFrame(()=>{const r=menu.getBoundingClientRect();if(r.right>window.innerWidth)menu.style.left=(x-r.width)+'px';if(r.bottom>window.innerHeight)menu.style.top=(y-r.height)+'px';}); }
@@ -897,16 +1739,17 @@ function removeCtx() { document.getElementById('ctx-menu')?.remove(); }
 /* ═══════════════════════════════════════════════════════════════════════════
    NAVIGATION
    ═══════════════════════════════════════════════════════════════════════════ */
-async function reloadCurrentDir() {
-  const res = await window.api.readdir(state.currentPath);
-  if (!res.error) {
+async function reloadCurrentDir(preserveSelection = false) {
+  if (!state.currentPath) return;
+  const res = await window.api.readdir(state.currentPath, state.showHidden);
+  if (res && !res.error) {
     state.entries = res;
     // Recursively refresh any expanded folders to prevent stale UI
     const refreshExpanded = async (items) => {
       for (const item of items) {
         if (item.expanded && item.entry.isDir) {
-          const subRes = await window.api.readdir(item.entry.fullPath);
-          if (!subRes.error) {
+          const subRes = await window.api.readdir(item.entry.fullPath, state.showHidden);
+          if (subRes && !subRes.error) {
             item.children = subRes;
             await refreshExpanded(item.children.map(c => ({
               entry: c, expanded: state.treeItems.find(t => t.entry.fullPath === c.fullPath)?.expanded || false
@@ -916,8 +1759,18 @@ async function reloadCurrentDir() {
       }
     };
     await refreshExpanded(state.treeItems);
-    state.selectedItems.clear();
-    state.selectedFile = null;
+    if (!preserveSelection) {
+      state.selectedItems.clear();
+      state.selectedFile = null;
+    } else {
+      const existing = new Set(state.entries.map(e => e.fullPath));
+      for (const p of Array.from(state.selectedItems)) {
+        if (!existing.has(p)) state.selectedItems.delete(p);
+      }
+      if (state.selectedFile && !existing.has(state.selectedFile.fullPath)) {
+        state.selectedFile = null;
+      }
+    }
     rerenderTree();
   }
 }
@@ -928,17 +1781,28 @@ async function reloadCurrentDir() {
 let tabs = [];
 let activeTabId = null;
 
+function saveSession() {
+  try {
+    const activeIdx = Math.max(0, tabs.findIndex(tab => tab.id === activeTabId));
+    localStorage.setItem('fv-session', JSON.stringify({
+      tabs: tabs.map(tab => ({ path: tab.path, title: tab.title })),
+      activeIdx,
+    }));
+  } catch (_) {}
+}
+
 function initTabs(initialPath) {
   const p = initialPath || state.currentPath || '/';
   const firstTab = createTabObj(p);
   tabs = [firstTab];
   activeTabId = firstTab.id;
   renderTabs();
+  saveSession();
 }
 
 function createTabObj(p) {
   const cleanP = p || '/';
-  const name = cleanP === '/' ? 'Macintosh HD' : (cleanP.endsWith('.Trash') ? 'Papelera' : (cleanP.split('/').filter(Boolean).pop() || 'Macintosh HD'));
+  const name = cleanP === '/' ? 'Macintosh HD' : (cleanP.endsWith('.Trash') ? t('trash') : (cleanP.split('/').filter(Boolean).pop() || 'Macintosh HD'));
   return {
     id: 'tab_' + Date.now() + '_' + Math.random().toString(36).substr(2, 4),
     path: cleanP,
@@ -1041,6 +1905,7 @@ function closeTab(tabId, e) {
     state.treeItems = [];
     state.selectedFile = null;
     renderTabs();
+    saveSession();
     updateHistoryButtons();
     showWelcomeScreen();
   } else {
@@ -1049,6 +1914,7 @@ function closeTab(tabId, e) {
       switchTab(tabs[newIdx].id);
     } else {
       renderTabs();
+      saveSession();
     }
   }
 }
@@ -1058,40 +1924,40 @@ function showWelcomeScreen() {
   const bc = document.getElementById('breadcrumb');
   const titleEl = document.getElementById('toolbar-folder-title');
   if (titleEl) titleEl.textContent = 'FinderView';
-  if (bc) bc.innerHTML = `<span class="bc-item bc-last" style="color:var(--t3);font-style:italic;">Sin pestaña activa</span>`;
+  if (bc) bc.innerHTML = `<span class="bc-item bc-last" style="color:var(--t3);font-style:italic;">${escapeHTML(t('noActiveTab'))}</span>`;
   
   if (listEl) {
     listEl.innerHTML = `
       <div class="empty-state welcome-hub" style="display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;text-align:center;padding:40px 20px;user-select:none;">
         <div class="welcome-icon" style="font-size:52px;margin-bottom:12px;opacity:0.9;">✦</div>
-        <h2 style="font-size:18px;font-weight:600;color:var(--t1);margin-bottom:6px;">Selecciona una carpeta para comenzar</h2>
-        <p style="color:var(--t2);font-size:13px;max-width:420px;line-height:1.5;margin-bottom:28px;">
-          Elige un acceso rápido a continuación o haz clic en cualquier carpeta de la barra lateral izquierda.
+        <h2 style="font-size:18px;font-weight:600;color:var(--t1);margin-bottom:6px;text-wrap:balance;">${escapeHTML(t('welcomeTitle'))}</h2>
+        <p style="color:var(--t2);font-size:13px;max-width:420px;line-height:1.5;margin-bottom:28px;text-wrap:pretty;">
+          ${escapeHTML(t('welcomeSub'))}
         </p>
 
         <div class="welcome-grid" style="display:grid;grid-template-columns:repeat(auto-fit, minmax(130px, 1fr));gap:12px;max-width:560px;width:100%;margin-bottom:24px;">
           ${state.homeDirs.home ? `
             <div class="welcome-card" data-path="${escapeHTML(state.homeDirs.home)}">
               <span class="welcome-card-icon">🏠</span>
-              <span class="welcome-card-title">Inicio</span>
+              <span class="welcome-card-title">${escapeHTML(t('home'))}</span>
             </div>
           ` : ''}
           ${state.homeDirs.desktop ? `
             <div class="welcome-card" data-path="${escapeHTML(state.homeDirs.desktop)}">
               <span class="welcome-card-icon">🖥️</span>
-              <span class="welcome-card-title">Escritorio</span>
+              <span class="welcome-card-title">${escapeHTML(t('desktop'))}</span>
             </div>
           ` : ''}
           ${state.homeDirs.downloads ? `
             <div class="welcome-card" data-path="${escapeHTML(state.homeDirs.downloads)}">
               <span class="welcome-card-icon">📥</span>
-              <span class="welcome-card-title">Descargas</span>
+              <span class="welcome-card-title">${escapeHTML(t('downloads'))}</span>
             </div>
           ` : ''}
           ${state.homeDirs.documents ? `
             <div class="welcome-card" data-path="${escapeHTML(state.homeDirs.documents)}">
               <span class="welcome-card-icon">📄</span>
-              <span class="welcome-card-title">Documentos</span>
+              <span class="welcome-card-title">${escapeHTML(t('documents'))}</span>
             </div>
           ` : ''}
           ${state.icloudPath ? `
@@ -1102,13 +1968,13 @@ function showWelcomeScreen() {
           ` : ''}
           <div class="welcome-card" id="welcome-card-browse">
             <span class="welcome-card-icon">📂</span>
-            <span class="welcome-card-title">Examinar...</span>
+            <span class="welcome-card-title">${escapeHTML(t('browse'))}</span>
           </div>
         </div>
 
         <div style="font-size:11px;color:var(--t3);display:flex;align-items:center;gap:14px;">
-          <span><kbd style="padding:2px 5px;background:var(--bg-card);border:1px solid var(--border);border-radius:4px;">⌘ + T</kbd> Nueva pestaña</span>
-          <span><kbd style="padding:2px 5px;background:var(--bg-card);border:1px solid var(--border);border-radius:4px;">⌘ + K</kbd> Herramientas</span>
+          <span><kbd style="padding:2px 5px;background:var(--bg-card);border:1px solid var(--border);border-radius:4px;">⌘ + T</kbd> ${escapeHTML(t('newTabShort'))}</span>
+          <span><kbd style="padding:2px 5px;background:var(--bg-card);border:1px solid var(--border);border-radius:4px;">⌘ + K</kbd> ${escapeHTML(t('diskToolsShort'))}</span>
         </div>
       </div>
     `;
@@ -1126,8 +1992,8 @@ function showWelcomeScreen() {
     });
   }
 
-  const statusEl = document.getElementById('status-items');
-  if (statusEl) statusEl.textContent = 'Sin pestaña activa';
+  const statusEl = document.getElementById('status-text');
+  if (statusEl) statusEl.textContent = t('noActiveTab');
 }
 
 function getDroppedPaths(e) {
@@ -1162,6 +2028,7 @@ function switchTab(tabId) {
   const tab = tabs.find(t => t.id === tabId);
   if (!tab) return;
   renderTabs();
+  saveSession();
   updateHistoryButtons();
   navigateTo(tab.path, false, false);
 }
@@ -1181,11 +2048,12 @@ function renderTabs() {
     const iconSvg = tab.path.endsWith('.Trash')
       ? sidebarIconSVG('🗑️')
       : sidebarIconSVG('📁');
+    const displayTitle = tab.path.endsWith('.Trash') ? t('trash') : tab.title;
 
     tabEl.innerHTML = `
       <span class="tab-icon">${iconSvg}</span>
-      <span class="tab-title">${escapeHTML(tab.title)}</span>
-      <button type="button" class="tab-close" title="Cerrar pestaña (⌘W)" draggable="false">✕</button>
+      <span class="tab-title">${escapeHTML(displayTitle)}</span>
+      <button type="button" class="tab-close" title="${escapeHTML(t('tipCloseTab'))}" draggable="false">✕</button>
     `;
 
     tabEl.addEventListener('click', (e) => {
@@ -1249,13 +2117,14 @@ function renderTabs() {
       const valid = paths.filter(p => p !== tab.path);
       if (valid.length) {
         const action = e.altKey ? 'copy' : 'move';
-        const res = await window.api[action](valid, tab.path);
-        if (res && res.error) alert('Error: ' + res.error);
-        if (action === 'move') {
-          valid.forEach(p => dropStackPaths.delete(p));
-          updateDropStack();
+        const res = await safeFileTransfer(action, valid, tab.path);
+        if (!res?.cancelled && !res?.error) {
+          if (action === 'move') {
+            valid.forEach(p => dropStackPaths.delete(p));
+            updateDropStack();
+          }
+          await reloadCurrentDir();
         }
-        await reloadCurrentDir();
       }
     });
 
@@ -1281,8 +2150,9 @@ async function navigateTo(dirPath, updateTab = true, pushHistory = true) {
   if (activeTab) {
     if (updateTab) {
       activeTab.path = dirPath;
-      activeTab.title = dirPath === '/' ? 'Macintosh HD' : (dirPath.endsWith('.Trash') ? 'Papelera' : (dirPath.split('/').filter(Boolean).pop() || 'Macintosh HD'));
+      activeTab.title = dirPath === '/' ? 'Macintosh HD' : (dirPath.endsWith('.Trash') ? t('trash') : (dirPath.split('/').filter(Boolean).pop() || 'Macintosh HD'));
       renderTabs();
+      saveSession();
     }
     if (pushHistory) {
       if (!activeTab.history) { activeTab.history = [dirPath]; activeTab.historyIdx = 0; }
@@ -1296,6 +2166,8 @@ async function navigateTo(dirPath, updateTab = true, pushHistory = true) {
     }
     updateHistoryButtons();
   }
+
+  window.api.watchDir?.(dirPath);
 
   clearSearch();
   hidePreview();
@@ -1362,7 +2234,7 @@ async function renderFileList(dirPath) {
   // Show skeleton
   for(let i=0;i<10;i++){const sk=document.createElement('div');sk.className='skeleton-row';sk.innerHTML=`<div class="skel skel-icon"></div><div class="skel skel-name" style="width:${80+Math.random()*140}px"></div><div class="skel skel-meta"></div>`;listEl.appendChild(sk);}
   // Fetch
-  const raw=await window.api.readdir(dirPath);
+  const raw=await window.api.readdir(dirPath, state.showHidden);
   state.entries=(raw&&!raw.error)?raw:[];
   // Build flat tree items from root entries
   const sorted=sortAndFilterEntries(state.entries);
@@ -1406,40 +2278,41 @@ function renderTreeView(listEl) {
       listEl.innerHTML = `
         <div class="empty-state trash-hub" style="display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;text-align:center;padding:30px;">
           <div class="es-icon" style="font-size:56px;margin-bottom:12px;">🗑️</div>
-          <h2 style="font-size:16px;font-weight:600;color:var(--t1);margin-bottom:6px;">Papelera de macOS</h2>
-          <p style="color:var(--t2);max-width:380px;font-size:12px;line-height:1.5;margin-bottom:20px;">
-            Los elementos enviados a la papelera están protegidos por el sistema de seguridad de macOS.
+          <h2 style="font-size:16px;font-weight:600;color:var(--t1);margin-bottom:6px;text-wrap:balance;">${escapeHTML(t('trashMac'))}</h2>
+          <p style="color:var(--t2);max-width:380px;font-size:12px;line-height:1.5;margin-bottom:20px;text-wrap:pretty;">
+            ${escapeHTML(t('trashDesc'))}
           </p>
           <div style="display:flex;gap:10px;">
             <button id="btn-open-mac-trash" class="brm-btn brm-btn-pri" style="padding:7px 16px;font-size:12px;display:inline-flex;align-items:center;gap:6px;cursor:pointer;">
-              <span>🪟</span> Abrir en Finder
+              <span>🪟</span> ${escapeHTML(t('openInFinder'))}
             </button>
             <button id="btn-empty-mac-trash" class="brm-btn brm-btn-sec" style="padding:7px 16px;font-size:12px;display:inline-flex;align-items:center;gap:6px;cursor:pointer;">
-              <span>🧹</span> Vaciar Papelera
+              <span>🧹</span> ${escapeHTML(t('emptyTrash'))}
             </button>
           </div>
           <p style="font-size:11px;color:var(--t3);margin-top:24px;">
-            💡 Tip: Puedes arrastrar archivos a la barra lateral o presionar <kbd>⌘ + Delete</kbd> para enviarlos aquí.
+            💡 ${escapeHTML(t('trashTip'))}
           </p>
         </div>
       `;
       document.getElementById('btn-open-mac-trash')?.addEventListener('click', () => window.api.openTrash());
       document.getElementById('btn-empty-mac-trash')?.addEventListener('click', async () => {
-        if (confirm('¿Estás seguro de que deseas vaciar la Papelera de macOS?')) {
+        if (confirm(t('confirmEmptyTrash'))) {
           await window.api.emptyTrash();
         }
       });
       return;
     }
-    listEl.innerHTML='<div class="empty-state"><div class="es-icon">🔒</div><p>Sin acceso o carpeta vacía.</p></div>';
+    listEl.innerHTML=`<div class="empty-state"><div class="es-icon">🔒</div><p>${escapeHTML(t('noAccessOrEmpty'))}</p></div>`;
     return;
   }
   if (!state.treeItems.length) {
-    const msg=state.searchQuery?`Sin resultados para "<strong>${state.searchQuery}</strong>"`:'Esta carpeta está vacía.';
+    const msg = state.searchQuery
+      ? `${escapeHTML(t('noResultsFor'))} "<strong>${escapeHTML(state.searchQuery)}</strong>"`
+      : (state.tagFilter ? escapeHTML(t('noTagMatches')) : escapeHTML(t('emptyFolder')));
     listEl.innerHTML=`<div class="empty-state"><div class="es-icon">📂</div><p>${msg}</p></div>`; return;
   }
 
-  
   let _renderId = Date.now();
   listEl._renderId = _renderId;
   let i = 0;
@@ -1451,150 +2324,150 @@ function renderTreeView(listEl) {
     for (; i < end; i++) {
       const item = state.treeItems[i];
       const visualIdx = i;
-      
-    const {entry,level}=item;
-    const el=document.createElement('div');
-    el.className='file-item'; el.dataset.path=entry.fullPath; el.dataset.isdir=entry.isDir;
-    el.style.setProperty('--row-idx',Math.min(visualIdx,40));
-    el.setAttribute('role','option'); el.setAttribute('aria-label',entry.name);
-    const tag=state.fileTags[entry.fullPath]; if(tag) el.dataset.tag=tag;
-    if(state.selectedFile?.fullPath===entry.fullPath) el.classList.add('selected');
-    if(state.selectedItems.has(entry.fullPath)) el.classList.add('multi-selected');
 
-    /* Chevron for folders / spacer for files */
-    const chevEl=document.createElement('span'); chevEl.className='tree-chevron';
-    if(entry.isDir) {
-      chevEl.innerHTML=item.expanded?svgChevDown():svgChevRight();
-      chevEl.addEventListener('click',(e)=>{e.stopPropagation();toggleFolder(item,listEl);});
-    }
+      const {entry,level}=item;
+      const el=document.createElement('div');
+      el.className='file-item'; el.dataset.path=entry.fullPath; el.dataset.isdir=entry.isDir;
+      el.style.setProperty('--row-idx',Math.min(visualIdx,40));
+      el.setAttribute('role','option'); el.setAttribute('aria-label',entry.name);
+      const tag=state.fileTags[entry.fullPath]; if(tag) el.dataset.tag=tag;
+      if(state.selectedFile?.fullPath===entry.fullPath) el.classList.add('selected');
+      if(state.selectedItems.has(entry.fullPath)) el.classList.add('multi-selected');
 
-    /* Icon */
-    const iconEl=document.createElement('span'); iconEl.className='file-icon';
-    if(state.viewMode==='grid' && !entry.isDir) {
-      if(isImage(entry.name)) {
-        iconEl.innerHTML = `<img src="${escapeHTML(mediaUrl(entry.fullPath))}" loading="lazy" style="width:100%;height:100%;object-fit:cover;border-radius:4px;" onerror="this.parentElement.innerHTML='${fileIcon(entry.name,false)}'"/>`;
-      } else if(isVideo(entry.name)) {
-        iconEl.innerHTML = `<video src="${escapeHTML(mediaUrl(entry.fullPath))}#t=0.1" preload="metadata" muted playsinline style="width:100%;height:100%;object-fit:cover;border-radius:4px;" onerror="this.parentElement.innerHTML='${fileIcon(entry.name,false)}'"></video>`;
+      /* Chevron for folders / spacer for files */
+      const chevEl=document.createElement('span'); chevEl.className='tree-chevron';
+      if(entry.isDir) {
+        chevEl.innerHTML=item.expanded?svgChevDown():svgChevRight();
+        chevEl.addEventListener('click',(e)=>{e.stopPropagation();toggleFolder(item,listEl);});
+      }
+
+      /* Icon */
+      const iconEl=document.createElement('span'); iconEl.className='file-icon';
+      if(state.viewMode==='grid' && !entry.isDir) {
+        if(isImage(entry.name)) {
+          iconEl.innerHTML = `<img src="${escapeHTML(mediaUrl(entry.fullPath))}" loading="lazy" style="width:100%;height:100%;object-fit:cover;border-radius:4px;" onerror="this.parentElement.innerHTML='${fileIcon(entry.name,false)}'"/>`;
+        } else if(isVideo(entry.name)) {
+          iconEl.innerHTML = `<video src="${escapeHTML(mediaUrl(entry.fullPath))}#t=0.1" preload="metadata" muted playsinline style="width:100%;height:100%;object-fit:cover;border-radius:4px;" onerror="this.parentElement.innerHTML='${fileIcon(entry.name,false)}'"></video>`;
+        } else {
+          iconEl.textContent=fileIcon(entry.name,entry.isDir);
+        }
+      } else if (entry.isDir) {
+        iconEl.innerHTML = macFolderSVG();
       } else {
         iconEl.textContent=fileIcon(entry.name,entry.isDir);
       }
-    } else if (entry.isDir) {
-      iconEl.innerHTML = macFolderSVG();
-    } else {
-      iconEl.textContent=fileIcon(entry.name,entry.isDir);
-    }
 
-    /* Tag dot */
-    const dot=document.createElement('span'); dot.className='file-tag-dot';
+      /* Tag dot */
+      const dot=document.createElement('span'); dot.className='file-tag-dot';
 
-    /* In grid mode, icon is at top level */
-    if (state.viewMode === 'grid') {
-      el.appendChild(iconEl);
-    }
-
-    /* Columns */
-    state.visibleCols.forEach(colId=>{
-      const def=COL_DEFS.find(c=>c.id===colId); if(!def) return;
-      const col=document.createElement('span');
-      col.className=`file-col col-${colId}`;
-
-      if (colId === 'name') {
-        if (state.viewMode !== 'grid') {
-          col.style.paddingLeft = (6 + level * 16) + 'px';
-          col.appendChild(chevEl);
-          col.appendChild(iconEl);
-          col.appendChild(dot);
-          const nameSpan = document.createElement('span');
-          nameSpan.className = 'file-name-text';
-          nameSpan.textContent = entry.name;
-          col.appendChild(nameSpan);
-        } else {
-          col.textContent = entry.name;
-        }
-      } else {
-        col.textContent = colValue(colId, entry);
+      /* In grid mode, icon is at top level */
+      if (state.viewMode === 'grid') {
+        el.appendChild(iconEl);
       }
-      el.appendChild(col);
-    });
 
-    /* Drag and Drop to Move/Copy */
-    el.draggable = true;
-    el.addEventListener('dragstart', (e) => {
-      if(!state.selectedItems.has(entry.fullPath)) {
-        state.selectedItems.clear(); state.selectedItems.add(entry.fullPath); state.selectedFile=entry;
-        document.querySelectorAll('.file-item.selected,.file-item.multi-selected').forEach(x=>x.classList.remove('selected','multi-selected'));
-        el.classList.add('selected');
-      }
-      const selectedList = Array.from(state.selectedItems);
-      const payload = JSON.stringify(selectedList);
-      e.dataTransfer.setData('application/json', payload);
-      e.dataTransfer.setData('text/plain', selectedList.join('\n'));
-      e.dataTransfer.setData('text/uri-list', selectedList.map(p => 'file://' + encodeURI(p)).join('\r\n'));
-      e.dataTransfer.effectAllowed = 'copyMove';
-      e.dataTransfer.setDragImage(el, 20, 14);
-    });
-    if (entry.isDir) {
-      el.classList.add('is-dir');
-      el.addEventListener('dragover', (e) => {
-        e.preventDefault(); e.stopPropagation();
-        e.dataTransfer.dropEffect = e.altKey ? 'copy' : 'move';
-        el.classList.add('drag-over');
-      });
-      el.addEventListener('dragleave', () => el.classList.remove('drag-over'));
-      el.addEventListener('drop', async (e) => {
-        e.preventDefault(); e.stopPropagation();
-        el.classList.remove('drag-over');
-        try {
-          const paths = getDroppedPaths(e);
-          const valid = paths.filter(p => p !== entry.fullPath);
-          if(valid.length) {
-            const action = e.altKey ? 'copy' : 'move';
-            const res = await window.api[action](valid, entry.fullPath);
-            if (res && res.error) alert('Error: ' + res.error);
-            if (action === 'move') {
-              valid.forEach(p => dropStackPaths.delete(p));
-              updateDropStack();
-            }
-            await reloadCurrentDir();
+      /* Columns */
+      state.visibleCols.forEach(colId=>{
+        const def=COL_DEFS.find(c=>c.id===colId); if(!def) return;
+        const col=document.createElement('span');
+        col.className=`file-col col-${colId}`;
+
+        if (colId === 'name') {
+          if (state.viewMode !== 'grid') {
+            col.style.paddingLeft = (6 + level * 16) + 'px';
+            col.appendChild(chevEl);
+            col.appendChild(iconEl);
+            col.appendChild(dot);
+            const nameSpan = document.createElement('span');
+            nameSpan.className = 'file-name-text';
+            nameSpan.textContent = entry.name;
+            col.appendChild(nameSpan);
+          } else {
+            col.textContent = entry.name;
           }
-        } catch(err) {}
+        } else {
+          col.textContent = colValue(colId, entry);
+        }
+        el.appendChild(col);
       });
-    }
 
-    /* Click — VS Code style: folder expands, file shows content */
-    el.addEventListener('click',(e)=>{
-      if(e.metaKey||e.ctrlKey) { toggleMultiSelect(el,entry); return; }
-      if(e.shiftKey&&state.focusedIdx>=0) { rangeSelect(visualIdx,listEl); return; }
-      state.selectedItems.clear();
-      document.querySelectorAll('.file-item.multi-selected').forEach(x=>x.classList.remove('multi-selected'));
-
-      if(entry.isDir) {
-        // VS Code: single click expands folder inline
-        toggleFolder(item,listEl);
-        selectTreeItem(el,item,visualIdx); if(!qlOverlay.classList.contains('hidden')) openQuickLook(entry);
-      } else {
-        selectTreeItem(el,item,visualIdx); if(!qlOverlay.classList.contains('hidden')) openQuickLook(entry);
-        // Single click on file: open inline editor / preview in right panel
-        showFileContent(entry);
+      /* Drag and Drop to Move/Copy */
+      el.draggable = true;
+      el.addEventListener('dragstart', (e) => {
+        if(!state.selectedItems.has(entry.fullPath)) {
+          state.selectedItems.clear(); state.selectedItems.add(entry.fullPath); state.selectedFile=entry;
+          document.querySelectorAll('.file-item.selected,.file-item.multi-selected').forEach(x=>x.classList.remove('selected','multi-selected'));
+          el.classList.add('selected');
+        }
+        const selectedList = Array.from(state.selectedItems);
+        const payload = JSON.stringify(selectedList);
+        e.dataTransfer.setData('application/json', payload);
+        e.dataTransfer.setData('text/plain', selectedList.join('\n'));
+        e.dataTransfer.setData('text/uri-list', selectedList.map(p => 'file://' + encodeURI(p)).join('\r\n'));
+        e.dataTransfer.effectAllowed = 'copyMove';
+        e.dataTransfer.setDragImage(el, 20, 14);
+      });
+      if (entry.isDir) {
+        el.classList.add('is-dir');
+        el.addEventListener('dragover', (e) => {
+          e.preventDefault(); e.stopPropagation();
+          e.dataTransfer.dropEffect = e.altKey ? 'copy' : 'move';
+          el.classList.add('drag-over');
+        });
+        el.addEventListener('dragleave', () => el.classList.remove('drag-over'));
+        el.addEventListener('drop', async (e) => {
+          e.preventDefault(); e.stopPropagation();
+          el.classList.remove('drag-over');
+          try {
+            const paths = getDroppedPaths(e);
+            const valid = paths.filter(p => p !== entry.fullPath);
+            if(valid.length) {
+              const action = e.altKey ? 'copy' : 'move';
+              const res = await safeFileTransfer(action, valid, entry.fullPath);
+              if (!res?.cancelled && !res?.error) {
+                if (action === 'move') {
+                  valid.forEach(p => dropStackPaths.delete(p));
+                  updateDropStack();
+                }
+                await reloadCurrentDir();
+              }
+            }
+          } catch(err) {}
+        });
       }
-    });
 
-    /* Double-click: navigate folder or open file externally */
-    el.addEventListener('dblclick',()=>{
-      if(entry.isDir) navigateTo(entry.fullPath);
-      else window.api.openFile(entry.fullPath);
-    });
+      /* Click — VS Code style: folder expands, file shows content */
+      el.addEventListener('click',(e)=>{
+        if(e.metaKey||e.ctrlKey) { toggleMultiSelect(el,entry); return; }
+        if(e.shiftKey&&state.focusedIdx>=0) { rangeSelect(visualIdx,listEl); return; }
+        state.selectedItems.clear();
+        document.querySelectorAll('.file-item.multi-selected').forEach(x=>x.classList.remove('multi-selected'));
 
-    el.addEventListener('contextmenu',(e)=>{
-      e.preventDefault(); e.stopPropagation();
-      if(!state.selectedItems.has(entry.fullPath)) {
-        state.selectedItems.clear(); state.selectedItems.add(entry.fullPath); state.selectedFile=entry;
-        document.querySelectorAll('.file-item.selected,.file-item.multi-selected').forEach(x=>x.classList.remove('selected','multi-selected'));
-        el.classList.add('selected');
-      }
-      showFileCtx(e.clientX,e.clientY,entry);
-    });
-    listEl.appendChild(el);
+        if(entry.isDir) {
+          // VS Code: single click expands folder inline
+          toggleFolder(item,listEl);
+          selectTreeItem(el,item,visualIdx); if(!qlOverlay.classList.contains('hidden')) openQuickLook(entry);
+        } else {
+          selectTreeItem(el,item,visualIdx); if(!qlOverlay.classList.contains('hidden')) openQuickLook(entry);
+          // Single click on file: open inline editor / preview in right panel
+          showFileContent(entry);
+        }
+      });
+
+      /* Double-click: navigate folder or open file externally */
+      el.addEventListener('dblclick',()=>{
+        if(entry.isDir) navigateTo(entry.fullPath);
+        else window.api.openFile(entry.fullPath);
+      });
+
+      el.addEventListener('contextmenu',(e)=>{
+        e.preventDefault(); e.stopPropagation();
+        if(!state.selectedItems.has(entry.fullPath)) {
+          state.selectedItems.clear(); state.selectedItems.add(entry.fullPath); state.selectedFile=entry;
+          document.querySelectorAll('.file-item.selected,.file-item.multi-selected').forEach(x=>x.classList.remove('selected','multi-selected'));
+          el.classList.add('selected');
+        }
+        showFileCtx(e.clientX,e.clientY,entry);
+      });
       frag.appendChild(el);
     }
     listEl.appendChild(frag);
@@ -1602,50 +2475,61 @@ function renderTreeView(listEl) {
   }
   nextChunk();
 
-
-  listEl.addEventListener('dragover', (e) => {
-    e.preventDefault();
-    e.stopPropagation();
-    e.dataTransfer.dropEffect = e.altKey ? 'copy' : 'move';
-  });
-  listEl.addEventListener('drop', async (e) => {
-    if (e.target === listEl || e.target.classList.contains('empty-state')) {
+  if (!listEl._listenersBound) {
+    listEl._listenersBound = true;
+    listEl.addEventListener('dragover', (e) => {
       e.preventDefault();
       e.stopPropagation();
-      const paths = getDroppedPaths(e);
-      const valid = paths.filter(p => p !== state.currentPath);
-      if (valid.length) {
-        const action = e.altKey ? 'copy' : 'move';
-        const res = await window.api[action](valid, state.currentPath);
-        if (res && res.error) alert('Error: ' + res.error);
-        if (action === 'move') {
-          valid.forEach(p => dropStackPaths.delete(p));
-          updateDropStack();
+      e.dataTransfer.dropEffect = e.altKey ? 'copy' : 'move';
+    });
+    listEl.addEventListener('drop', async (e) => {
+      if (e.target === listEl || e.target.classList.contains('empty-state')) {
+        e.preventDefault();
+        e.stopPropagation();
+        const paths = getDroppedPaths(e);
+        const valid = paths.filter(p => p !== state.currentPath);
+        if (valid.length && state.currentPath) {
+          const action = e.altKey ? 'copy' : 'move';
+          const res = await safeFileTransfer(action, valid, state.currentPath);
+          if (!res?.cancelled && !res?.error) {
+            if (action === 'move') {
+              valid.forEach(p => dropStackPaths.delete(p));
+              updateDropStack();
+            }
+            await reloadCurrentDir();
+          }
         }
-        await reloadCurrentDir();
       }
-    }
-  });
+    });
 
-  // Click on empty space = deselect
-  listEl.addEventListener('contextmenu',(e)=>{
-    if(e.target===listEl){
-      e.preventDefault(); e.stopPropagation();
-      state.selectedItems.clear();
-      state.selectedFile = null;
-      document.querySelectorAll('.file-item.selected,.file-item.multi-selected').forEach(x=>x.classList.remove('selected','multi-selected'));
-      hidePreview(); updateStatus();
-      window.api.showContextMenu({ isDir: true, canPaste: !!(window._clipboard && window._clipboard.paths.length > 0), itemCount: 0 });
-    }
-  });
+    // Right-click on empty space
+    listEl.addEventListener('contextmenu',(e)=>{
+      if(e.target===listEl){
+        e.preventDefault(); e.stopPropagation();
+        state.selectedItems.clear();
+        state.selectedFile = null;
+        document.querySelectorAll('.file-item.selected,.file-item.multi-selected').forEach(x=>x.classList.remove('selected','multi-selected'));
+        hidePreview(); updateStatus();
+        window.api.showContextMenu({
+          isDir: true,
+          canPaste: !!(window._clipboard && window._clipboard.paths.length > 0),
+          itemCount: 0,
+          lang: state.lang || 'es',
+          isArchive: false,
+          currentTag: null,
+        });
+      }
+    });
 
-  listEl.addEventListener('click',(e)=>{
-    if(e.target===listEl){
-      document.querySelectorAll('.file-item.selected,.file-item.multi-selected').forEach(x=>x.classList.remove('selected','multi-selected'));
-      state.selectedFile=null;state.selectedItems.clear();state.focusedIdx=-1;
-      hidePreview();updateStatus();
-    }
-  },{passive:true});
+    // Click on empty space = deselect
+    listEl.addEventListener('click',(e)=>{
+      if(e.target===listEl){
+        document.querySelectorAll('.file-item.selected,.file-item.multi-selected').forEach(x=>x.classList.remove('selected','multi-selected'));
+        state.selectedFile=null;state.selectedItems.clear();state.focusedIdx=-1;
+        hidePreview();updateStatus();
+      }
+    },{passive:true});
+  }
   listEl.tabIndex=0;
 }
 
@@ -1663,7 +2547,7 @@ async function toggleFolder(item, listEl) {
     // Expand — load children if needed
     item.expanded=true;
     if(!item.childrenLoaded){
-      const raw=await window.api.readdir(item.entry.fullPath);
+      const raw=await window.api.readdir(item.entry.fullPath, state.showHidden);
       item.children=(raw&&!raw.error)?raw:[];
       item.childrenLoaded=true;
     }
@@ -1721,17 +2605,21 @@ function moveSelection(delta) {
 
 function updateStatus() {
   const textEl=document.getElementById('status-text');
+  if (!textEl) return;
+  const rootCount = state.treeItems.filter(item=>item.level===0).length;
   const mc=state.selectedItems.size;
-  if(mc>0) { textEl.innerHTML=`${state.treeItems.filter(t=>t.level===0).length} elementos <span class="sel-badge">${mc} seleccionados</span>`; }
-  else if(state.selectedFile) {
+  if(mc>0) {
+    textEl.innerHTML=`${rootCount} ${escapeHTML(rootCount===1?t('statusItem'):t('statusItems'))} <span class="sel-badge">${mc} ${escapeHTML(t('statusSelected'))}</span>`;
+  } else if(state.selectedFile) {
     const e=state.selectedFile;
-    textEl.textContent=e.isDir?`📁 ${escapeHTML(e.name)} ${e.expanded?'(expandido)':''}`:(`${escapeHTML(e.name)} — ${formatSize(e.size)}`);
+    textEl.textContent=e.isDir?`📁 ${e.name}`:(`${e.name} — ${formatSize(e.size)}`);
   } else {
-    textEl.textContent=`${state.treeItems.filter(t=>t.level===0).length} elemento${state.treeItems.filter(t=>t.level===0).length!==1?'s':''}${state.searchQuery?' (filtrado)':''}`;
+    const filtered = (state.searchQuery || state.smartFilter || state.tagFilter) ? ` ${t('statusFiltered')}` : '';
+    textEl.textContent=`${rootCount} ${rootCount===1?t('statusItem'):t('statusItems')}${filtered}`;
     document.getElementById('status-hint').textContent='';
   }
   if(state.selectedFile&&!state.selectedFile.isDir) {
-    document.getElementById('status-hint').textContent='Espacio: vista previa · Enter: renombrar · ⌘S: guardar';
+    document.getElementById('status-hint').textContent=t('statusHint');
   }
 }
 
@@ -1806,8 +2694,8 @@ async function showTextEditor(entry) {
   async function doSave() {
     if(saveBtn.disabled) return;
     const r=await window.api.writeFile(entry.fullPath,textarea.value);
-    if(r.success){original=textarea.value;saveBtn.disabled=true;dot.classList.remove('visible');state.editorModified=false;}
-    else{alert('Error guardando: '+r.error);}
+    if(r.success){original=textarea.value;saveBtn.disabled=true;dot.classList.remove('visible');state.editorModified=false;showToast(t('toastSaved'), 'success');}
+    else{showToast(`${t('errorPrefix')}: ${r.error}`, 'error');}
   }
   saveBtn.addEventListener('click',doSave);
   state.editorSaveFn=doSave;
@@ -1819,7 +2707,7 @@ function hidePreview() {
   document.getElementById('preview-divider')?.classList.add('hidden');
   document.getElementById('btn-toggle-preview')?.classList.remove('active');
   const inner = document.getElementById('preview-inner');
-  if (inner) inner.innerHTML=`<div id="preview-placeholder"><div class="prev-empty-icon">👆</div><p>Selecciona un elemento para ver su información</p></div>`;
+  if (inner) inner.innerHTML=`<div id="preview-placeholder"><div class="prev-empty-icon">👆</div><p>${escapeHTML(t('previewPlaceholder'))}</p></div>`;
   state.editorEntry=null; state.editorModified=false; state.editorSaveFn=null;
 }
 
@@ -1829,22 +2717,22 @@ async function showFolderPreview(entry) {
     <div class="prev-thumb"><span class="prev-emoji">📂</span></div>
     <div class="prev-header">
       <div class="prev-name-wrap"><input type="text" class="prev-name-input" id="prev-name-folder" value="${escapeHTML(entry.name)}" spellcheck="false" /></div>
-      <div class="prev-kind">Carpeta</div>
+      <div class="prev-kind">${escapeHTML(t('kindFolder'))}</div>
     </div>
-    <div class="prev-section-title">Información</div><div class="prev-separator"></div>
-    <div class="prop-row"><span class="prop-key">Modificado</span><span class="prop-val">${formatDate(entry.mtime)}</span></div>
-    <div class="prop-row"><span class="prop-key">Ruta</span><span class="prop-val" style="word-break:break-all">${entry.fullPath}</span></div>
-    <div class="prop-row" id="prev-count"><span class="prop-key">Elementos</span><span class="prop-val">…</span></div>
-    <div class="prev-section-title" style="margin-top:8px">Contenido</div><div class="prev-separator"></div>
-    <div class="prev-folder-list" id="prev-folder-list"><div style="padding:8px 16px;font-size:11px;color:rgba(255,255,255,.3)">Cargando…</div></div>`;
+    <div class="prev-section-title">${state.lang==='en'?'Information':'Información'}</div><div class="prev-separator"></div>
+    <div class="prop-row"><span class="prop-key">${escapeHTML(t('col_mtime'))}</span><span class="prop-val">${formatDate(entry.mtime)}</span></div>
+    <div class="prop-row"><span class="prop-key">${state.lang==='en'?'Path':'Ruta'}</span><span class="prop-val" style="word-break:break-all">${escapeHTML(entry.fullPath)}</span></div>
+    <div class="prop-row" id="prev-count"><span class="prop-key">${state.lang==='en'?'Items':'Elementos'}</span><span class="prop-val">…</span></div>
+    <div class="prev-section-title" style="margin-top:8px">${state.lang==='en'?'Contents':'Contenido'}</div><div class="prev-separator"></div>
+    <div class="prev-folder-list" id="prev-folder-list"><div style="padding:8px 16px;font-size:11px;color:rgba(255,255,255,.3)">${escapeHTML(t('loading'))}</div></div>`;
 
   setupRenameInput(document.getElementById('prev-name-folder'), entry);
 
-  const entries=await window.api.readdir(entry.fullPath);
-  const cnt=document.getElementById('prev-count'); if(cnt)cnt.querySelector('.prop-val').textContent=entries?.length?`${entries.length} elementos`:'0';
+  const entries=await window.api.readdir(entry.fullPath, state.showHidden);
+  const cnt=document.getElementById('prev-count'); if(cnt)cnt.querySelector('.prop-val').textContent=entries?.length?`${entries.length} ${t('statusItems')}`:'0';
   const listEl=document.getElementById('prev-folder-list'); if(!listEl)return;
   listEl.innerHTML='';
-  if(!entries?.length){listEl.innerHTML='<div class="prev-more">Carpeta vacía o sin acceso</div>';return;}
+  if(!entries?.length){listEl.innerHTML=`<div class="prev-more">${escapeHTML(t('noAccessOrEmpty'))}</div>`;return;}
   entries.slice(0,24).forEach(sub=>{
     const row=document.createElement('div'); row.className='prev-folder-item';
     row.innerHTML=`<span class="pf-icon">${fileIcon(sub.name,sub.isDir)}</span><span class="pf-name">${escapeHTML(sub.name)}</span>`;
@@ -1852,7 +2740,7 @@ async function showFolderPreview(entry) {
     row.addEventListener('click',()=>sub.isDir?navigateTo(sub.fullPath):window.api.openFile(sub.fullPath));
     listEl.appendChild(row);
   });
-  if(entries.length>24){const m=document.createElement('div');m.className='prev-more';m.textContent=`+${entries.length-24} más…`;listEl.appendChild(m);}
+  if(entries.length>24){const m=document.createElement('div');m.className='prev-more';m.textContent=`+${entries.length-24} ${t('moreItems')}…`;listEl.appendChild(m);}
 }
 
 let _previewAudio = null;
@@ -2142,9 +3030,13 @@ function renderSettings() {
     row.addEventListener('click', ()=>{
       state.lang = l.id;
       saveSettings();
+      applyI18nStaticDOM();
       buildSidebar();
+      renderColHeaders();
+      renderTabs();
       renderBreadcrumb(state.currentPath);
       if (!tabs.length) showWelcomeScreen();
+      else rerenderTree();
       renderSettings();
     });
     return row;
@@ -2152,32 +3044,38 @@ function renderSettings() {
   body.appendChild(makeSettingsSection(t('language'), langRows));
 
   body.appendChild(makeSettingsSection(t('view'),[
-    makeToggleRow('🗂️','Vista de lista','Vista predeterminada al abrir carpetas',state.viewMode==='list',v=>{state.viewMode=v?'list':'grid';setView(state.viewMode);saveSettings();}),
-    makeToggleRow('📐','Vista compacta de archivos','Mayor densidad de información en archivos',state.compactMode,v=>{state.compactMode=v;saveSettings();document.getElementById('file-list').classList.toggle('compact-mode', v); document.getElementById('content').classList.toggle('compact-grid', v);}),
-    makeToggleRow('📑','Compactar barra lateral','Menor espaciado y tamaño en la barra lateral izquierda',state.compactSidebar,v=>{state.compactSidebar=v;saveSettings();document.getElementById('sidebar')?.classList.toggle('compact-sidebar', v);}),
-    makeToggleRow('🕒','Mostrar Recientes en barra lateral','Muestra las últimas 5 carpetas visitadas en la barra lateral',state.showRecents,v=>{state.showRecents=v;saveSettings();buildRecentsSection();}),
-    makeToggleRow('🔥','Mostrar Más Frecuentes en barra lateral','Muestra las 5 carpetas más frecuentadas en la barra lateral',state.showFrequents,v=>{state.showFrequents=v;saveSettings();buildFrequentsSection();}),
-    makeToggleRow('🔍','Mostrar archivos ocultos','Archivos que comienzan con "."',state.showHidden,v=>{state.showHidden=v;saveSettings();rerenderTree();}),
+    makeToggleRow('🗂️',t('setListViewTitle'),t('setListViewSub'),state.viewMode==='list',v=>{state.viewMode=v?'list':'grid';setView(state.viewMode);saveSettings();}),
+    makeToggleRow('📐',t('setCompactFilesTitle'),t('setCompactFilesSub'),state.compactMode,v=>{state.compactMode=v;saveSettings();document.getElementById('file-list').classList.toggle('compact-mode', v); document.getElementById('content').classList.toggle('compact-grid', v);}),
+    makeToggleRow('📑',t('setCompactSidebarTitle'),t('setCompactSidebarSub'),state.compactSidebar,v=>{state.compactSidebar=v;saveSettings();document.getElementById('sidebar')?.classList.toggle('compact-sidebar', v);}),
+    makeToggleRow('🕒',t('setShowRecentsTitle'),t('setShowRecentsSub'),state.showRecents,v=>{state.showRecents=v;saveSettings();buildRecentsSection();}),
+    makeToggleRow('🔥',t('setShowFrequentsTitle'),t('setShowFrequentsSub'),state.showFrequents,v=>{state.showFrequents=v;saveSettings();buildFrequentsSection();}),
+    makeToggleRow('🔍',t('setShowHiddenTitle'),t('setShowHiddenSub'),state.showHidden,async v=>{
+      state.showHidden = v;
+      saveSettings();
+      await reloadCurrentDir(true);
+      if (isSplitMode && secondaryPath) await loadSecondaryPane(secondaryPath);
+      showToast(state.showHidden ? t('toastHiddenShown') : t('toastHiddenHidden'), 'info');
+    }),
   ]));
-  body.appendChild(makeSettingsSection('Temas', [
+  body.appendChild(makeSettingsSection(t('themes'), [
     (function(){
       const div=document.createElement('div'); div.className='theme-selector';
       const themes = [
         {id:'antigravity', bg:'linear-gradient(135deg, #00f0ff, #6366f1)', title:'Antigravity'},
-        {id:'default', bg:'#1c1c1e', title:'Oscuro'},
-        {id:'navy', bg:'#0B132B', title:'Azul marino'},
-        {id:'goku-blue', bg:'linear-gradient(135deg, #030B1E, #00E5FF)', title:'Goku Blue Dios'},
-        {id:'pink', bg:'#2d1b2e', title:'Pink oscuro'},
-        {id:'pink-light', bg:'#FFF0F5', title:'Pink claro'},
-        {id:'light', bg:'#ffffff', title:'Full blanca'},
+        {id:'default', bg:'#1c1c1e', title:t('themeDark')},
+        {id:'navy', bg:'#0B132B', title:t('themeNavy')},
+        {id:'goku-blue', bg:'linear-gradient(135deg, #030B1E, #00E5FF)', title:'Goku Blue'},
+        {id:'pink', bg:'#2d1b2e', title:t('themePinkDark')},
+        {id:'pink-light', bg:'#FFF0F5', title:t('themePinkLight')},
+        {id:'light', bg:'#ffffff', title:t('themeLight')},
       ];
-      themes.forEach(t=>{
+      themes.forEach(th=>{
         const wrap=document.createElement('div'); wrap.style.cssText='display:flex;flex-direction:column;align-items:center;gap:4px;';
-        const btn=document.createElement('div'); btn.className='theme-btn'+(state.theme===t.id?' active':'');
-        btn.style.background=t.bg; btn.title=t.title;
-        const lbl=document.createElement('span'); lbl.textContent=t.title; lbl.style.cssText='font-size:9px;color:var(--t3);white-space:nowrap;';
+        const btn=document.createElement('div'); btn.className='theme-btn'+(state.theme===th.id?' active':'');
+        btn.style.background=th.bg; btn.title=th.title;
+        const lbl=document.createElement('span'); lbl.textContent=th.title; lbl.style.cssText='font-size:9px;color:var(--t3);white-space:nowrap;';
         btn.addEventListener('click', ()=>{
-          state.theme=t.id; saveSettings(); setTheme(t.id);
+          state.theme=th.id; saveSettings(); setTheme(th.id);
           div.querySelectorAll('.theme-btn').forEach(b=>b.classList.remove('active'));
           btn.classList.add('active');
         });
@@ -2189,9 +3087,9 @@ function renderSettings() {
   ]));
   // Column presets
   const presets = [
-    {label:'Mínimo', icon:'📄', cols:['name'], desc:'Solo nombre'},
-    {label:'Estándar', icon:'📋', cols:['name','mtime','size'], desc:'Nombre, fecha, tamaño'},
-    {label:'Completo', icon:'📊', cols:['name','mtime','size','type','birthtime','ext'], desc:'Todas las columnas'},
+    {label:t('presetMinimal'),  icon:'📄', cols:['name'], desc:t('presetMinimalSub')},
+    {label:t('presetStandard'), icon:'📋', cols:['name','mtime','size'], desc:t('presetStandardSub')},
+    {label:t('presetFull'),     icon:'📊', cols:['name','mtime','size','type','birthtime','ext'], desc:t('presetFullSub')},
   ];
   const presetRows = presets.map(p => {
     const isActive = JSON.stringify([...state.visibleCols].sort()) === JSON.stringify([...p.cols].sort());
@@ -2210,31 +3108,42 @@ function renderSettings() {
     });
     return row;
   });
-  body.appendChild(makeSettingsSection('Columnas', presetRows));
+  body.appendChild(makeSettingsSection(t('columns'), presetRows));
   // Sort
   const sortCard=document.createElement('div'); sortCard.className='s-card';
   const selRow=document.createElement('div'); selRow.className='s-row';
   const si=document.createElement('span'); si.className='s-row-icon'; si.textContent='🔤';
-  const st=document.createElement('div'); st.className='s-row-text'; const stT=document.createElement('div'); stT.className='s-row-title'; stT.textContent='Columna'; st.appendChild(stT);
+  const st=document.createElement('div'); st.className='s-row-text'; const stT=document.createElement('div'); stT.className='s-row-title'; stT.textContent=t('sortColumn'); st.appendChild(stT);
   const sel=document.createElement('select'); sel.className='s-select';
-  COL_DEFS.forEach(c=>{const o=document.createElement('option');o.value=c.id;o.textContent=c.label;if(c.id===state.sort.col)o.selected=true;sel.appendChild(o);});
+  COL_DEFS.forEach(c=>{const o=document.createElement('option');o.value=c.id;o.textContent=t('col_' + c.id);if(c.id===state.sort.col)o.selected=true;sel.appendChild(o);});
   sel.addEventListener('change',()=>{state.sort.col=sel.value;saveSettings();renderColHeaders();rerenderTree();});
   selRow.appendChild(si);selRow.appendChild(st);selRow.appendChild(sel);sortCard.appendChild(selRow);
   const dirRow=document.createElement('div'); dirRow.className='s-row';
   const di=document.createElement('span'); di.className='s-row-icon'; di.textContent='↕️';
-  const dt=document.createElement('div'); dt.className='s-row-text'; const dtT=document.createElement('div'); dtT.className='s-row-title'; dtT.textContent='Dirección'; dt.appendChild(dtT);
+  const dt=document.createElement('div'); dt.className='s-row-text'; const dtT=document.createElement('div'); dtT.className='s-row-title'; dtT.textContent=t('sortDirection'); dt.appendChild(dtT);
   const dg=document.createElement('div'); dg.className='s-btn-group';
   const asc=document.createElement('button'); asc.className=`s-btn${state.sort.dir==='asc'?' active':''}`; asc.textContent='A→Z';
   const desc=document.createElement('button'); desc.className=`s-btn${state.sort.dir==='desc'?' active':''}`; desc.textContent='Z→A';
   asc.addEventListener('click',()=>{state.sort.dir='asc';asc.classList.add('active');desc.classList.remove('active');saveSettings();renderColHeaders();rerenderTree();});
   desc.addEventListener('click',()=>{state.sort.dir='desc';desc.classList.add('active');asc.classList.remove('active');saveSettings();renderColHeaders();rerenderTree();});
   dg.appendChild(asc);dg.appendChild(desc);dirRow.appendChild(di);dirRow.appendChild(dt);dirRow.appendChild(dg);sortCard.appendChild(dirRow);
-  const sortSec=document.createElement('div');sortSec.className='s-section';const sl=document.createElement('div');sl.className='s-label';sl.textContent='Ordenar';sortSec.appendChild(sl);sortSec.appendChild(sortCard);body.appendChild(sortSec);
+  const sortSec=document.createElement('div');sortSec.className='s-section';const sl=document.createElement('div');sl.className='s-label';sl.textContent=t('sort');sortSec.appendChild(sl);sortSec.appendChild(sortCard);body.appendChild(sortSec);
   // Shortcuts
-  const ic=document.createElement('div');ic.className='s-section';const il=document.createElement('div');il.className='s-label';il.textContent='Atajos';ic.appendChild(il);
+  const ic=document.createElement('div');ic.className='s-section';const il=document.createElement('div');il.className='s-label';il.textContent=t('shortcuts');ic.appendChild(il);
   const icard=document.createElement('div');icard.className='s-card';
-  [['↑↓','Navegar'],['→','Expandir carpeta'],['←/⌫','Contraer / Subir'],['Espacio','Vista previa (Quick Look)'],['Enter','Renombrar'],['⌘S','Guardar archivo'],['⌘F','Buscar'],['⌘O','Abrir externamente'],['Doble clic','Navegar / Abrir app']].forEach(([k,v])=>{
-    const r=document.createElement('div');r.className='s-row';r.innerHTML=`<span class="s-row-icon" style="font-size:10px;background:var(--bg-row-inac);border-radius:4px;padding:2px 6px;width:auto;font-family:monospace;color:var(--t1)">${k}</span><span class="s-row-title" style="font-size:11.5px;color:var(--t2);margin-left:8px;">${v}</span>`;icard.appendChild(r);
+  [
+    ['↑↓', t('scNavigate')],
+    ['→', t('scExpand')],
+    ['←/⌫', t('scCollapse')],
+    [t('scSpaceKey'), t('scQuickLook')],
+    ['Enter', t('scRename')],
+    ['⌘S', t('scSave')],
+    ['⌘F', t('scSearch')],
+    ['⌘O', t('scOpenExt')],
+    ['⌘⇧.', t('scToggleHidden')],
+    [t('scDblClickKey'), t('scDblClick')],
+  ].forEach(([k,v])=>{
+    const r=document.createElement('div');r.className='s-row';r.innerHTML=`<span class="s-row-icon" style="font-size:10px;background:var(--bg-row-inac);border-radius:4px;padding:2px 6px;width:auto;font-family:monospace;color:var(--t1)">${escapeHTML(k)}</span><span class="s-row-title" style="font-size:11.5px;color:var(--t2);margin-left:8px;">${escapeHTML(v)}</span>`;icard.appendChild(r);
   });
   ic.appendChild(icard);body.appendChild(ic);
 }
@@ -2557,8 +3466,8 @@ async function loadSecondaryPane(dirPath) {
   secondaryPath = dirPath;
   const secList = document.getElementById('secondary-file-list');
   if (!secList) return;
-  secList.innerHTML = '<div style="padding:10px;color:var(--t3);font-size:12px;">Cargando...</div>';
-  const res = await window.api.readdir(dirPath);
+  secList.innerHTML = `<div style="padding:10px;color:var(--t3);font-size:12px;">${escapeHTML(t('loading'))}</div>`;
+  const res = await window.api.readdir(dirPath, state.showHidden);
   if (res && !res.error) {
     secondaryEntries = res;
     renderSecondaryList();
@@ -2720,46 +3629,48 @@ function renderCommandPaletteResults(query) {
 
   const commands = [
     // ── Disk & Storage Tools ──
-    { title: '🐘 Buscar Archivos Gigantes (> 500 MB)', sub: 'Escanear archivos muy pesados para liberar espacio', icon: '🐘', type: 'tool', action: () => runSmartScan('large_500mb', 'Archivos Gigantes (> 500 MB)') },
-    { title: '📦 Buscar Archivos Grandes (> 100 MB)', sub: 'Escanear archivos mayores a 100 MB en la carpeta actual', icon: '📦', type: 'tool', action: () => runSmartScan('large_100mb', 'Archivos Grandes (> 100 MB)') },
-    { title: '⏳ Buscar Archivos Antiguos (> 1 Año)', sub: 'Archivos no modificados en los últimos 365 días', icon: '⏳', type: 'tool', action: () => runSmartScan('old_1year', 'Archivos Antiguos (> 1 Año)') },
-    { title: '📅 Buscar Archivos Antiguos (> 6 Meses)', sub: 'Archivos sin modificar en más de 180 días', icon: '📅', type: 'tool', action: () => runSmartScan('old_6months', 'Archivos Antiguos (> 6 Meses)') },
-    { title: '✨ Buscar Archivos Modificados Hoy', sub: 'Archivos creados o modificados en las últimas 24 horas', icon: '✨', type: 'tool', action: () => runSmartScan('modified_today', 'Archivos Modificados Hoy') },
-    { title: '📸 Buscar Capturas de Pantalla', sub: 'Encontrar capturas y screenshots en el directorio', icon: '📸', type: 'tool', action: () => runSmartScan('screenshots', 'Capturas de Pantalla') },
-    { title: '📁 Buscar Carpetas Vacías', sub: 'Detectar carpetas sin contenido para purgar', icon: '📂', type: 'tool', action: () => runSmartScan('empty_folders', 'Carpetas Vacías') },
-    { title: '💻 Buscar Caches y node_modules', sub: 'Detectar directorios de dependencias y caches pesadas', icon: '💻', type: 'tool', action: () => runSmartScan('junk_folders', 'Caches y node_modules') },
-    { title: '🧹 Limpiar Archivos .DS_Store Ocultos', sub: 'Eliminar archivos .DS_Store de la carpeta actual recursivamente', icon: '🧹', type: 'tool', action: () => cleanDsStoreAction() },
-    { title: '📊 Analizador de Espacio en Disco', sub: 'Desglose visual de espacio por tipo (Imágenes, Videos, Docs...)', icon: '📊', type: 'tool', action: () => openDiskAnalyzer() },
-    
+    { title: `🐘 ${t('giantFiles')}`, sub: t('giantFilesSub'), icon: '🐘', type: 'tool', action: () => runSmartScan('large_500mb', t('giantFiles')) },
+    { title: `📦 ${t('largeFiles')}`, sub: t('largeFilesSub'), icon: '📦', type: 'tool', action: () => runSmartScan('large_100mb', t('largeFiles')) },
+    { title: `⏳ ${t('oldFiles1Y')}`, sub: t('oldFiles1YSub'), icon: '⏳', type: 'tool', action: () => runSmartScan('old_1year', t('oldFiles1Y')) },
+    { title: `📅 ${t('oldFiles6M')}`, sub: t('oldFiles6MSub'), icon: '📅', type: 'tool', action: () => runSmartScan('old_6months', t('oldFiles6M')) },
+    { title: `✨ ${t('modifiedToday')}`, sub: t('modifiedTodaySub'), icon: '✨', type: 'tool', action: () => runSmartScan('modified_today', t('modifiedToday')) },
+    { title: `📸 ${t('screenshots')}`, sub: t('screenshotsSub'), icon: '📸', type: 'tool', action: () => runSmartScan('screenshots', t('screenshots')) },
+    { title: `📁 ${t('emptyFolders')}`, sub: t('emptyFoldersSub'), icon: '📂', type: 'tool', action: () => runSmartScan('empty_folders', t('emptyFolders')) },
+    { title: `💻 ${t('devCaches')}`, sub: t('devCachesSub'), icon: '💻', type: 'tool', action: () => runSmartScan('junk_folders', t('devCaches')) },
+    { title: `🧹 ${t('cleanDsStore')}`, sub: t('cleanDsStoreSub'), icon: '🧹', type: 'tool', action: () => cleanDsStoreAction() },
+    { title: `📊 ${t('diskAnalyzer')}`, sub: t('diskAnalyzerSub'), icon: '📊', type: 'tool', action: () => openDiskAnalyzer() },
+
     // ── Quick Actions ──
-    { title: 'Reabrir Pestaña Cerrada', sub: 'Restaurar la última pestaña cerrada (⇧⌘T)', icon: '↺', type: 'command', action: () => reopenClosedTab() },
-    { title: 'Nueva Carpeta', sub: 'Crear una carpeta en la ruta actual', icon: '📁', type: 'command', action: () => createNewFolderAction() },
-    { title: 'Nuevo Archivo (.txt)', sub: 'Crear un archivo de texto', icon: '📄', type: 'command', action: () => createNewTextFileAction() },
-    { title: 'Ocultar / Mostrar Barra Lateral', sub: 'Alternar panel izquierdo (⌘B)', icon: '📐', type: 'command', action: () => toggleSidebar() },
-    { title: 'Ocultar / Mostrar Previsualización', sub: 'Alternar panel derecho (⌘⌥P)', icon: '👁️', type: 'command', action: () => togglePreviewPanel() },
-    { title: 'Abrir en Terminal', sub: 'Lanzar Terminal en la carpeta actual', icon: '🖥️', type: 'command', action: () => window.api.openTerminal(state.currentPath) },
-    { title: 'Abrir en VS Code', sub: 'Abrir proyecto en Visual Studio Code', icon: '💻', type: 'command', action: () => window.api.openEditor(state.currentPath) },
-    { title: 'Copiar Ruta Actual', sub: state.currentPath, icon: '📋', type: 'command', action: () => window.api.copyToClipboard(state.currentPath) },
-    { title: 'Modo Doble Panel (Split View)', sub: 'Alternar vista dividida (⌘D)', icon: '🪟', type: 'command', action: () => toggleSplitView() },
-    { title: 'Vista Lista', sub: 'Vista detallada con columnas (⌘1)', icon: '📋', type: 'command', action: () => setView('list') },
-    { title: 'Vista Íconos (Grid)', sub: 'Vista mosaico de íconos (⌘2)', icon: '▦', type: 'command', action: () => setView('grid') },
-    { title: 'Vista Galería', sub: 'Vista multimedia / carrusel (⌘3)', icon: '🖼️', type: 'command', action: () => setView('gallery') },
+    { title: t('reopenTab'), sub: t('reopenTabSub'), icon: '↺', type: 'command', action: () => reopenClosedTab() },
+    { title: t('newFolder'), sub: t('newFolderSub'), icon: '📁', type: 'command', action: () => createNewFolderAction() },
+    { title: t('newFile'), sub: t('newFileSub'), icon: '📄', type: 'command', action: () => createNewTextFileAction() },
+    { title: t('toggleHiddenCmd'), sub: t('toggleHiddenCmdSub'), icon: '👁️', type: 'command', action: () => toggleHiddenFiles() },
+    { title: t('sidebarToggle'), sub: t('sidebarToggleSub'), icon: '📐', type: 'command', action: () => toggleSidebar() },
+    { title: t('previewToggle'), sub: t('previewToggleSub'), icon: '👁️', type: 'command', action: () => togglePreviewPanel() },
+    { title: t('openTerminal'), sub: t('openTerminalSub'), icon: '🖥️', type: 'command', action: () => window.api.openTerminal(state.currentPath) },
+    { title: t('openEditor'), sub: t('openEditorSub'), icon: '💻', type: 'command', action: () => window.api.openEditor(state.currentPath) },
+    { title: t('copyPath'), sub: state.currentPath || '', icon: '📋', type: 'command', action: () => { if (state.currentPath) { window.api.copyToClipboard(state.currentPath); showToast(t('toastPathCopied'), 'info'); } } },
+    { title: t('splitView'), sub: t('splitViewSub'), icon: '🪟', type: 'command', action: () => toggleSplitView() },
+    { title: t('listView'), sub: t('listViewSub'), icon: '📋', type: 'command', action: () => setView('list') },
+    { title: t('gridView'), sub: t('gridViewSub'), icon: '▦', type: 'command', action: () => setView('grid') },
+    { title: t('galleryView'), sub: t('galleryViewSub'), icon: '🖼️', type: 'command', action: () => setView('gallery') },
     { title: 'Tema Antigravity', sub: 'Cosmic Cyan & Quantum Indigo', icon: '🚀', type: 'command', action: () => { state.theme='antigravity'; saveSettings(); setTheme('antigravity'); } },
-    { title: 'Tema Goku Blue', sub: 'Azul Goku Fase Dios', icon: '⚡', type: 'command', action: () => { state.theme='goku-blue'; saveSettings(); setTheme('goku-blue'); } },
+    { title: 'Tema Goku Blue', sub: 'Goku Blue', icon: '⚡', type: 'command', action: () => { state.theme='goku-blue'; saveSettings(); setTheme('goku-blue'); } },
     { title: 'Tema Pink', sub: 'Pink Pastel', icon: '🌸', type: 'command', action: () => { state.theme='pink-light'; saveSettings(); setTheme('pink-light'); } }
   ];
 
   commands.forEach(c => {
-    if (!q || c.title.toLowerCase().includes(q) || c.sub.toLowerCase().includes(q)) {
+    if (!q || c.title.toLowerCase().includes(q) || String(c.sub || '').toLowerCase().includes(q)) {
       items.push(c);
     }
   });
 
   state.favorites.forEach(f => {
-    if (!q || f.label.toLowerCase().includes(q) || f.path.toLowerCase().includes(q)) {
+    const label = getFavoriteDisplayLabel(f);
+    if (!q || label.toLowerCase().includes(q) || f.path.toLowerCase().includes(q)) {
       items.push({
         type: 'folder',
-        title: f.label,
+        title: label,
         sub: f.path,
         icon: f.icon || '⭐',
         action: () => navigateTo(f.path)
@@ -2783,21 +3694,21 @@ function renderCommandPaletteResults(query) {
   });
 
   if (!items.length) {
-    resultsContainer.innerHTML = '<div style="padding:16px;text-align:center;color:var(--t3);font-size:12px;">No se encontraron resultados</div>';
+    resultsContainer.innerHTML = `<div style="padding:16px;text-align:center;color:var(--t3);font-size:12px;">${escapeHTML(t('cmdNoResults'))}</div>`;
     return;
   }
 
   items.slice(0, 35).forEach((item, idx) => {
     const el = document.createElement('div');
     el.className = 'cmd-item' + (idx === 0 ? ' selected' : '');
-    const badgeLabel = item.type === 'tool' ? 'Disco' : (item.type === 'command' ? 'Acción' : (item.type === 'folder' ? 'Carpeta' : 'Archivo'));
+    const badgeLabel = item.type === 'tool' ? t('badgeDisk') : (item.type === 'command' ? t('badgeAction') : (item.type === 'folder' ? t('badgeFolder') : t('badgeFile')));
     el.innerHTML = `
       <span class="cmd-item-icon">${item.icon}</span>
       <div class="cmd-item-text">
         <span class="cmd-item-title">${escapeHTML(item.title)}</span>
         <span class="cmd-item-sub">${escapeHTML(item.sub)}</span>
       </div>
-      <span class="cmd-badge">${badgeLabel}</span>
+      <span class="cmd-badge">${escapeHTML(badgeLabel)}</span>
     `;
     el.addEventListener('click', () => {
       closeCommandPalette();
@@ -2814,7 +3725,7 @@ async function runSmartScan(type, label) {
     listEl.innerHTML = `
       <div class="empty-state" style="display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;text-align:center;padding:30px;">
         <div class="es-icon" style="font-size:48px;margin-bottom:12px;">🔍</div>
-        <h2 style="font-size:15px;font-weight:600;color:var(--t1);">Analizando disco...</h2>
+        <h2 style="font-size:15px;font-weight:600;color:var(--t1);">${escapeHTML(t('scanningDisk'))}</h2>
         <p style="color:var(--t2);font-size:12px;margin-top:4px;">${escapeHTML(label)}</p>
       </div>
     `;
@@ -2828,13 +3739,13 @@ async function runSmartScan(type, label) {
 
 async function cleanDsStoreAction() {
   closeCommandPalette();
-  if (confirm(`¿Limpiar archivos .DS_Store recursivamente en "${state.currentPath}"?`)) {
+  if (confirm(tf('confirmCleanDsStore', { path: state.currentPath }))) {
     const res = await window.api.cleanDsStore(state.currentPath);
     if (res && res.success) {
-      alert(`✨ Limpieza completada: Se eliminaron ${res.count} archivo(s) .DS_Store.`);
+      showToast(tf('toastDsStoreCleaned', { n: res.count }), 'success');
       await reloadCurrentDir();
     } else {
-      alert('No se encontraron archivos .DS_Store o hubo un error.');
+      showToast(t('toastDsStoreNone'), 'info');
     }
   }
 }
@@ -2848,14 +3759,14 @@ async function openDiskAnalyzer() {
   body.innerHTML = `
     <div style="text-align:center;padding:28px 10px;">
       <div style="font-size:40px;margin-bottom:10px;">📊</div>
-      <div style="font-size:14px;font-weight:600;color:var(--t1);">Analizando uso de espacio...</div>
+      <div style="font-size:14px;font-weight:600;color:var(--t1);">${escapeHTML(t('diskLoading'))}</div>
       <div style="font-size:12px;color:var(--t3);margin-top:4px;">${escapeHTML(state.currentPath)}</div>
     </div>
   `;
 
   const data = await window.api.diskBreakdown(state.currentPath);
   if (!data || !data.categories) {
-    body.innerHTML = '<div style="text-align:center;padding:20px;color:var(--t2);">No se pudo analizar esta carpeta.</div>';
+    body.innerHTML = `<div style="text-align:center;padding:20px;color:var(--t2);">${escapeHTML(t('diskError'))}</div>`;
     return;
   }
 
@@ -2869,6 +3780,15 @@ async function openDiskAnalyzer() {
     archives: '#fcc419',
     other: '#868e96'
   };
+  const enCatLabels = {
+    images: 'Images',
+    videos: 'Videos',
+    audio: 'Audio',
+    docs: 'Documents',
+    code: 'Code',
+    archives: 'Archives',
+    other: 'Other',
+  };
 
   let segsHtml = '';
   let catsHtml = '';
@@ -2876,17 +3796,18 @@ async function openDiskAnalyzer() {
   Object.entries(categories).forEach(([key, cat]) => {
     const pct = totalSize > 0 ? (cat.size / totalSize) * 100 : 0;
     const color = colors[key] || '#868e96';
+    const catLabel = state.lang === 'en' ? (enCatLabels[key] || cat.label) : cat.label;
     if (pct > 0) {
-      segsHtml += `<div class="disk-bar-seg" style="width:${pct.toFixed(1)}%;background:${color};" title="${cat.label}: ${formatSize(cat.size)} (${pct.toFixed(1)}%)"></div>`;
+      segsHtml += `<div class="disk-bar-seg" style="width:${pct.toFixed(1)}%;background:${color};" title="${escapeHTML(catLabel)}: ${formatSize(cat.size)} (${pct.toFixed(1)}%)"></div>`;
     }
     catsHtml += `
       <div class="disk-cat-row">
         <div class="disk-cat-left">
           <span class="disk-cat-dot" style="background:${color};"></span>
-          <span>${cat.icon} ${cat.label}</span>
+          <span>${cat.icon} ${escapeHTML(catLabel)}</span>
         </div>
         <div class="disk-cat-right">
-          <span class="disk-cat-count">${cat.count} archivos</span>
+          <span class="disk-cat-count">${cat.count} ${escapeHTML(t('diskFiles'))}</span>
           <span class="disk-cat-size">${formatSize(cat.size)}</span>
         </div>
       </div>
@@ -2897,11 +3818,11 @@ async function openDiskAnalyzer() {
     <div style="margin-bottom:14px;">
       <div style="display:flex;justify-content:space-between;align-items:flex-end;">
         <div>
-          <div style="font-size:11px;color:var(--t3);text-transform:uppercase;font-weight:600;letter-spacing:0.5px;">Espacio Ocupado</div>
-          <div style="font-size:20px;font-weight:700;color:var(--t1);">${formatSize(totalSize)}</div>
+          <div style="font-size:11px;color:var(--t3);text-transform:uppercase;font-weight:600;letter-spacing:0.5px;">${escapeHTML(t('diskUsedSpace'))}</div>
+          <div style="font-size:20px;font-weight:700;color:var(--t1);font-variant-numeric:tabular-nums;">${formatSize(totalSize)}</div>
         </div>
-        <div style="text-align:right;font-size:12px;color:var(--t2);">
-          ${fileCount} archivos · ${dirCount} subcarpetas
+        <div style="text-align:right;font-size:12px;color:var(--t2);font-variant-numeric:tabular-nums;">
+          ${fileCount} ${escapeHTML(t('diskFiles'))} · ${dirCount} ${escapeHTML(t('diskSubfolders'))}
         </div>
       </div>
       <div class="disk-bar-track">
@@ -2922,16 +3843,16 @@ document.getElementById('disk-analyzer-btn-close')?.addEventListener('click', ()
 });
 
 async function createNewFolderAction() {
-  const p = window.api.pathJoin(state.currentPath, 'Nueva_Carpeta');
+  const p = window.api.pathJoin(state.currentPath, state.lang === 'en' ? 'New_Folder' : 'Nueva_Carpeta');
   const res = await window.api.createFolder(p);
-  if (res && res.error) alert('Error: ' + res.error);
+  if (res && res.error) showToast(`${t('errorPrefix')}: ${res.error}`, 'error');
   await reloadCurrentDir();
 }
 
 async function createNewTextFileAction() {
-  const p = window.api.pathJoin(state.currentPath, 'Nuevo_Archivo.txt');
+  const p = window.api.pathJoin(state.currentPath, state.lang === 'en' ? 'New_File.txt' : 'Nuevo_Archivo.txt');
   const res = await window.api.createFile(p);
-  if (res && res.error) alert('Error: ' + res.error);
+  if (res && res.error) showToast(`${t('errorPrefix')}: ${res.error}`, 'error');
   await reloadCurrentDir();
 }
 
@@ -3047,6 +3968,14 @@ async function applyBatchRename() {
    KEYBOARD SHORTCUTS
    ═══════════════════════════════════════════════════════════════════════════ */
 document.addEventListener('keydown',(e)=>{
+  // Conflict modal Escape takes precedence
+  const conflictOverlay = document.getElementById('conflict-overlay');
+  if (e.key === 'Escape' && conflictOverlay && !conflictOverlay.classList.contains('hidden')) {
+    e.preventDefault(); e.stopPropagation();
+    closeConflictModal(null);
+    return;
+  }
+
   // Global saves should work even if focused in textarea
   if((e.metaKey||e.ctrlKey)&&e.key==='s'){e.preventDefault(); e.stopPropagation();state.editorSaveFn?.();return;}
 
@@ -3059,18 +3988,20 @@ document.addEventListener('keydown',(e)=>{
   }
 
   const isCmd = e.metaKey || e.ctrlKey;
+  if(isCmd&&e.shiftKey&&(e.key==='.'||e.code==='Period')){e.preventDefault(); e.stopPropagation();toggleHiddenFiles();return;}
   if(isCmd&&e.shiftKey&&e.key.toLowerCase()==='t'){e.preventDefault(); e.stopPropagation();reopenClosedTab();return;}
   if(isCmd&&!e.shiftKey&&e.key.toLowerCase()==='t'){e.preventDefault(); e.stopPropagation();openNewTab();return;}
   if(isCmd&&e.key.toLowerCase()==='w'){e.preventDefault(); e.stopPropagation();closeTab(activeTabId);return;}
   if(isCmd&&(e.key.toLowerCase()==='k'||e.key.toLowerCase()==='p')){e.preventDefault(); e.stopPropagation();openCommandPalette();return;}
   if(isCmd&&e.key.toLowerCase()==='b'){e.preventDefault(); e.stopPropagation();toggleSidebar();return;}
+  if(isCmd&&!e.shiftKey&&e.key.toLowerCase()==='d'){e.preventDefault(); e.stopPropagation();toggleSplitView();return;}
   if(isCmd&&e.altKey&&e.key.toLowerCase()==='p'){e.preventDefault(); e.stopPropagation();togglePreviewPanel();return;}
   if(isCmd&&e.key==='['){e.preventDefault(); e.stopPropagation();navigateBack();return;}
   if(isCmd&&e.key===']'){e.preventDefault(); e.stopPropagation();navigateForward();return;}
   if(isCmd&&e.altKey&&e.key.toLowerCase()==='c'){
     e.preventDefault(); e.stopPropagation();
     const p = state.selectedFile?.fullPath || state.currentPath;
-    if (p) window.api.copyToClipboard(p);
+    if (p) { window.api.copyToClipboard(p); showToast(t('toastPathCopied'), 'info'); }
     return;
   }
 
@@ -3107,28 +4038,41 @@ document.addEventListener('keydown',(e)=>{
 
   // Cmd+C: Copy
   if(isCmd&&e.key.toLowerCase()==='c'){
-    if(state.selectedItems.size > 0) {
-      window._clipboard = { type: 'copy', paths: Array.from(state.selectedItems) };
+    const list = state.selectedItems.size > 0
+      ? Array.from(state.selectedItems)
+      : (state.selectedFile ? [state.selectedFile.fullPath] : []);
+    if(list.length > 0) {
+      window._clipboard = { type: 'copy', paths: list };
+      showToast(tf('toastClipCopied', { n: list.length }), 'info');
     }
     return;
   }
 
   // Cmd+X: Cut
   if(isCmd&&e.key.toLowerCase()==='x'){
-    if(state.selectedItems.size > 0) {
-      window._clipboard = { type: 'move', paths: Array.from(state.selectedItems) };
+    const list = state.selectedItems.size > 0
+      ? Array.from(state.selectedItems)
+      : (state.selectedFile ? [state.selectedFile.fullPath] : []);
+    if(list.length > 0) {
+      window._clipboard = { type: 'move', paths: list };
+      showToast(tf('toastClipCut', { n: list.length }), 'info');
     }
     return;
   }
 
   // Cmd+V: Paste
   if(isCmd&&e.key.toLowerCase()==='v'){
-    if(window._clipboard && window._clipboard.paths.length > 0) {
+    if(window._clipboard && window._clipboard.paths.length > 0 && state.currentPath) {
       const dest = (state.selectedFile && state.selectedFile.isDir) ? state.selectedFile.fullPath : state.currentPath;
       const valid = window._clipboard.paths.filter(p => p !== dest);
       if(valid.length) {
-        window.api[window._clipboard.type](valid, dest).then(reloadCurrentDir);
-        if(window._clipboard.type === 'move') window._clipboard = null;
+        const opType = window._clipboard.type;
+        safeFileTransfer(opType, valid, dest).then((res) => {
+          if (!res?.cancelled && !res?.error) {
+            if (opType === 'move') window._clipboard = null;
+            reloadCurrentDir();
+          }
+        });
       }
     }
     return;
@@ -3142,15 +4086,19 @@ document.addEventListener('keydown',(e)=>{
       : (state.selectedFile ? [state.selectedFile.fullPath] : []);
     if (targets.length > 0) {
       if (e.altKey) {
-        if (confirm(`¿Eliminar permanentemente ${targets.length === 1 ? 'este elemento' : `${targets.length} elementos`}?`)) {
-          window.api.delete(targets).then(() => {
+        const msg = targets.length === 1 ? t('confirmPermDeleteOne') : tf('confirmPermDeleteMulti', { n: targets.length });
+        if (confirm(msg)) {
+          window.api.delete(targets).then((res) => {
+            if (res && res.error) showToast(`${t('errorPrefix')}: ${res.error}`, 'error');
             state.selectedItems.clear();
             state.selectedFile = null;
             reloadCurrentDir();
           });
         }
       } else {
-        window.api.trashItem(targets).then(() => {
+        window.api.trashItem(targets).then((res) => {
+          if (res && res.error) showToast(`${t('errorPrefix')}: ${res.error}`, 'error');
+          else showToast(tf('toastTrashed', { n: targets.length }), 'info');
           state.selectedItems.clear();
           state.selectedFile = null;
           reloadCurrentDir();
@@ -3215,7 +4163,7 @@ document.addEventListener('keydown',(e)=>{
 
   if(e.key===' '){e.preventDefault(); e.stopPropagation();if(!qlOverlay.classList.contains('hidden')){closeQuickLook();}else if(state.selectedFile&&!state.selectedFile.isDir){openQuickLook(state.selectedFile);}return;}
   if(e.key==='Enter'&&state.selectedFile&&!state.renaming){e.preventDefault(); e.stopPropagation();startRename(state.selectedFile);return;}
-  if(e.key==='Escape'){closeQuickLook();closeSettings();closeCommandPalette();closeBatchRename();return;}
+  if(e.key==='Escape'){closeConflictModal(null);closeQuickLook();closeSettings();closeCommandPalette();closeBatchRename();return;}
   if((e.key==='Backspace'||e.key==='Delete')&&!state.renaming&&qlOverlay.classList.contains('hidden')){if(state.currentPath&&state.currentPath!=='/')navigateTo(state.currentPath.split('/').slice(0,-1).join('/')||'/');}
 });
 
@@ -3280,7 +4228,7 @@ function togglePreviewPanel() {
       prev.classList.remove('hidden');
       div?.classList.remove('hidden');
       const inner = document.getElementById('preview-inner');
-      if (inner) inner.innerHTML = `<div id="preview-placeholder"><div class="prev-empty-icon">👆</div><p>Selecciona un elemento para ver su información</p></div>`;
+      if (inner) inner.innerHTML = `<div id="preview-placeholder"><div class="prev-empty-icon">👆</div><p>${escapeHTML(t('previewPlaceholder'))}</p></div>`;
     }
     btn?.classList.add('active');
   } else {
@@ -3344,17 +4292,17 @@ window.api.rename = async (oldPath, newPath) => {
   if (res && res.success) pushUndo('rename', { oldPath, newPath: res.newPath || newPath });
   return res;
 };
-window.api.move = async (srcs, destDir) => {
-  const res = await originalApi.move(srcs, destDir);
-  if (res && (res.success || !res.error)) {
+window.api.move = async (srcs, destDir, conflictPolicy) => {
+  const res = await originalApi.move(srcs, destDir, conflictPolicy);
+  if (res && (res.success || !res.error) && conflictPolicy !== 'skip') {
     const moves = srcs.map(p => ({ from: p, to: window.api.pathJoin(destDir, window.api.basename(p)) }));
     pushUndo('move', { moves });
   }
   return res;
 };
-window.api.copy = async (srcs, destDir) => {
-  const res = await originalApi.copy(srcs, destDir);
-  if (res && (res.success || !res.error)) {
+window.api.copy = async (srcs, destDir, conflictPolicy) => {
+  const res = await originalApi.copy(srcs, destDir, conflictPolicy);
+  if (res && (res.success || !res.error) && conflictPolicy !== 'skip') {
     const copies = srcs.map(p => window.api.pathJoin(destDir, window.api.basename(p)));
     pushUndo('copy', { copies });
   }
@@ -3366,10 +4314,16 @@ window.api.delete = async (srcs) => {
   return res;
 };
 
-// Smart filters & quiet popover trigger
+// Smart filters & tag filter dots inside quiet popover
 const filterToggleBtn = document.getElementById('btn-filter-toggle');
 const filterPopover = document.getElementById('filter-popover');
 const filterActiveDot = document.getElementById('filter-active-dot');
+
+function syncFilterIndicator() {
+  const hasFilter = Boolean(state.smartFilter || state.tagFilter);
+  filterActiveDot?.classList.toggle('hidden', !hasFilter);
+  filterToggleBtn?.classList.toggle('active', hasFilter);
+}
 
 function closeFilterPopover() {
   if (!filterPopover || filterPopover.classList.contains('hidden')) return;
@@ -3409,9 +4363,25 @@ document.querySelectorAll('.smart-filter').forEach(btn => {
       document.querySelectorAll('.smart-filter').forEach(b => b.classList.remove('active'));
       btn.classList.add('active');
     }
-    const hasFilter = Boolean(state.smartFilter);
-    filterActiveDot?.classList.toggle('hidden', !hasFilter);
-    filterToggleBtn?.classList.toggle('active', hasFilter);
+    syncFilterIndicator();
+    closeFilterPopover();
+    rerenderTree();
+  });
+});
+
+document.querySelectorAll('.tag-filter-dot').forEach(btn => {
+  btn.addEventListener('click', (e) => {
+    e.preventDefault(); e.stopPropagation();
+    const tag = btn.dataset.tag;
+    if (state.tagFilter === tag) {
+      state.tagFilter = null;
+      btn.classList.remove('active');
+    } else {
+      state.tagFilter = tag;
+      document.querySelectorAll('.tag-filter-dot').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+    }
+    syncFilterIndicator();
     closeFilterPopover();
     rerenderTree();
   });
@@ -3441,7 +4411,7 @@ function updateDropStack() {
       const delBtn = document.createElement('span');
       delBtn.className = 'ds-item-del';
       delBtn.innerHTML = '&times;';
-      delBtn.title = 'Quitar de la pila';
+      delBtn.title = state.lang === 'en' ? 'Remove from stack' : 'Quitar de la pila';
       delBtn.addEventListener('click', (ev) => {
         ev.stopPropagation();
         dropStackPaths.delete(p);
@@ -3471,15 +4441,14 @@ document.getElementById('ds-btn-move')?.addEventListener('click', async () => {
   if (dropStackPaths.size === 0 || !state.currentPath) return;
   const list = Array.from(dropStackPaths).filter(p => window.api.dirname(p) !== state.currentPath);
   if (list.length > 0) {
-    const res = await window.api.move(list, state.currentPath);
-    if (res && res.error) alert('Error: ' + res.error);
-    else {
+    const res = await safeFileTransfer('move', list, state.currentPath);
+    if (!res?.cancelled && !res?.error) {
       list.forEach(p => dropStackPaths.delete(p));
       updateDropStack();
       await reloadCurrentDir();
     }
   } else {
-    alert('Los archivos ya se encuentran en la carpeta actual.');
+    showToast(t('toastAlreadyInFolder'), 'info');
   }
 });
 
@@ -3487,9 +4456,8 @@ document.getElementById('ds-btn-copy')?.addEventListener('click', async () => {
   if (dropStackPaths.size === 0 || !state.currentPath) return;
   const list = Array.from(dropStackPaths);
   if (list.length > 0) {
-    const res = await window.api.copy(list, state.currentPath);
-    if (res && res.error) alert('Error: ' + res.error);
-    else {
+    const res = await safeFileTransfer('copy', list, state.currentPath);
+    if (!res?.cancelled && !res?.error) {
       await reloadCurrentDir();
     }
   }
@@ -3515,7 +4483,7 @@ dsEl.addEventListener('drop', (e) => {
 document.addEventListener('dragstart', () => {
   if (dropStackPaths.size === 0) {
     dsCount.textContent = '0';
-    dsItems.innerHTML = '<div style="color:var(--t3);font-size:11px;text-align:center;padding:12px;width:100%;">Arrastra archivos aquí para apilarlos</div>';
+    dsItems.innerHTML = `<div style="color:var(--t3);font-size:11px;text-align:center;padding:12px;width:100%;">${escapeHTML(t('dsDropHint'))}</div>`;
     dsEl.classList.remove('hidden');
   }
 });
@@ -3528,8 +4496,39 @@ document.addEventListener('dragend', () => {
 /* ═══════════════════════════════════════════════════════════════════════════
    INIT & EVENT LISTENERS
    ═══════════════════════════════════════════════════════════════════════════ */
+async function restoreSavedSession() {
+  try {
+    const raw = localStorage.getItem('fv-session');
+    if (!raw) return null;
+    const saved = JSON.parse(raw);
+    if (!saved || !Array.isArray(saved.tabs) || !saved.tabs.length) return null;
+
+    const validTabs = [];
+    for (const item of saved.tabs) {
+      if (!item || typeof item.path !== 'string' || !item.path) continue;
+      const st = await window.api.stat(item.path);
+      if (st && !st.error && st.isDir !== false) {
+        const tabObj = createTabObj(item.path);
+        if (item.title && !item.path.endsWith('.Trash')) tabObj.title = item.title;
+        validTabs.push(tabObj);
+      }
+    }
+    if (!validTabs.length) return null;
+
+    const safeIdx = Math.max(0, Math.min(Number(saved.activeIdx || 0), validTabs.length - 1));
+    tabs = validTabs;
+    activeTabId = validTabs[safeIdx].id;
+    renderTabs();
+    saveSession();
+    return validTabs[safeIdx].path;
+  } catch (_) {
+    return null;
+  }
+}
+
 async function init() {
   loadSettings();
+  applyI18nStaticDOM();
   state.homeDirs  = await window.api.getHomeDirs();
   state.icloudPath= await window.api.getiCloudPath();
   state.favorites = loadFavorites() || getDefaultFavorites(state.homeDirs);
@@ -3546,14 +4545,22 @@ async function init() {
   } else {
     document.getElementById('btn-toggle-sidebar')?.classList.add('active');
   }
-  
+
   const urlParams = new URLSearchParams(window.location.search);
-  const start = urlParams.get('startPath') || state.homeDirs.downloads || state.homeDirs.home || '/';
-  
-  initTabs(start);
-  navigateTo(start);
+  const startParam = urlParams.get('startPath');
+  const defaultStart = state.homeDirs.downloads || state.homeDirs.home || '/';
+
+  let activeStartPath = null;
+  if (!startParam) {
+    activeStartPath = await restoreSavedSession();
+  }
+  if (!activeStartPath) {
+    activeStartPath = startParam || defaultStart;
+    initTabs(activeStartPath);
+  }
+  await navigateTo(activeStartPath, false, false);
   setTimeout(() => {
-    const m = document.querySelector(`.sidebar-item[data-path="${CSS.escape(start)}"]`);
+    const m = document.querySelector(`.sidebar-item[data-path="${CSS.escape(activeStartPath)}"]`);
     if (m) selectSidebarItem(m);
   }, 100);
 
@@ -3575,11 +4582,11 @@ async function init() {
   document.getElementById('brm-close')?.addEventListener('click', closeBatchRename);
   document.getElementById('brm-btn-cancel')?.addEventListener('click', closeBatchRename);
   document.getElementById('brm-btn-apply')?.addEventListener('click', applyBatchRename);
-  document.querySelectorAll('.brm-tab').forEach(t => {
-    t.addEventListener('click', () => {
+  document.querySelectorAll('.brm-tab').forEach(tabBtn => {
+    tabBtn.addEventListener('click', () => {
       document.querySelectorAll('.brm-tab').forEach(x => x.classList.remove('active'));
-      t.classList.add('active');
-      batchMode = t.dataset.mode;
+      tabBtn.classList.add('active');
+      batchMode = tabBtn.dataset.mode;
       document.getElementById('brm-form-replace')?.classList.toggle('hidden', batchMode !== 'replace');
       document.getElementById('brm-form-prefix-suffix')?.classList.toggle('hidden', batchMode !== 'prefix-suffix');
       document.getElementById('brm-form-numbering')?.classList.toggle('hidden', batchMode !== 'numbering');
@@ -3596,6 +4603,28 @@ async function init() {
   // Listen for new-window navigate-to messages
   window.api.onNavigateTo && window.api.onNavigateTo((path) => {
     navigateTo(path);
+  });
+
+  // Live Filesystem Watcher (300ms debounce)
+  let _fsWatchTimer = null;
+  window.api.onFsChanged && window.api.onFsChanged((payload) => {
+    const changedDir = typeof payload === 'string' ? payload : payload?.dirPath;
+    if (!changedDir || changedDir !== state.currentPath || state.renaming) return;
+    clearTimeout(_fsWatchTimer);
+    _fsWatchTimer = setTimeout(() => {
+      if (changedDir === state.currentPath && !state.renaming) {
+        reloadCurrentDir(true);
+      }
+    }, 300);
+  });
+
+  // Native macOS App Menu Actions
+  window.api.onAppMenuAction && window.api.onAppMenuAction((action) => {
+    if (action === 'new-tab') openNewTab();
+    else if (action === 'new-window') window.api.newWindow(state.currentPath);
+    else if (action === 'close-tab') closeTab(activeTabId);
+    else if (action === 'toggle-sidebar') toggleSidebar();
+    else if (action === 'toggle-hidden') toggleHiddenFiles();
   });
 
   // Listen for native external OS file drag-and-drop (Tauri WKWebView)
@@ -3618,14 +4647,15 @@ async function init() {
     if (sidebarEl) {
       const dest = sidebarEl.dataset.path;
       if (dest && dest.endsWith('.Trash')) {
-        await window.api.trashItem(paths);
+        const res = await window.api.trashItem(paths);
+        if (res && res.error) showToast(`${t('errorPrefix')}: ${res.error}`, 'error');
+        else showToast(tf('toastTrashed', { n: paths.length }), 'info');
         await reloadCurrentDir();
         return;
       }
       if (dest) {
-        const res = await window.api.copy(paths, dest);
-        if (res && res.error) alert('Error: ' + res.error);
-        await reloadCurrentDir();
+        const res = await safeFileTransfer('copy', paths, dest);
+        if (!res?.cancelled && !res?.error) await reloadCurrentDir();
         return;
       }
     }
@@ -3633,9 +4663,8 @@ async function init() {
     if (state.currentPath && !state.currentPath.endsWith('.Trash')) {
       const valid = paths.filter(p => window.api.dirname(p) !== state.currentPath && p !== state.currentPath);
       if (valid.length) {
-        const res = await window.api.copy(valid, state.currentPath);
-        if (res && res.error) alert('Error: ' + res.error);
-        await reloadCurrentDir();
+        const res = await safeFileTransfer('copy', valid, state.currentPath);
+        if (!res?.cancelled && !res?.error) await reloadCurrentDir();
       }
     }
   });
@@ -3645,6 +4674,7 @@ init();
 
 // Context Menu IPC Handling
 window.api.onContextAction && window.api.onContextAction(async (action) => {
+  if (!action) return;
   const selected = Array.from(state.selectedItems);
   if (!selected.length && state.selectedFile) selected.push(state.selectedFile.fullPath);
   
@@ -3675,11 +4705,50 @@ window.api.onContextAction && window.api.onContextAction(async (action) => {
   }
   if (action === 'copy-path') {
     const target = state.selectedFile ? state.selectedFile.fullPath : state.currentPath;
-    window.api.copyToClipboard(target);
+    if (target) {
+      window.api.copyToClipboard(target);
+      showToast(t('toastPathCopied'), 'info');
+    }
+    return;
+  }
+  if (action === 'duplicate') {
+    if (!selected.length) return;
+    const res = await window.api.duplicate(selected);
+    if (res && res.error) showToast(`${t('errorPrefix')}: ${res.error}`, 'error');
+    else {
+      showToast(tf('toastDuplicated', { n: selected.length }), 'success');
+      await reloadCurrentDir();
+    }
+    return;
+  }
+  if (action === 'extract') {
+    const target = selected[0] || state.selectedFile?.fullPath;
+    if (!target) return;
+    showToast(t('toastExtracting'), 'info');
+    const res = await window.api.extractArchive(target);
+    if (res && res.error) showToast(`${t('errorPrefix')}: ${res.error}`, 'error');
+    else {
+      showToast(t('toastExtracted'), 'success');
+      await reloadCurrentDir();
+    }
+    return;
+  }
+  if (action.startsWith('tag-')) {
+    const color = action.replace('tag-', '');
+    if (!selected.length) return;
+    selected.forEach(p => {
+      if (color === 'none') delete state.fileTags[p];
+      else state.fileTags[p] = color;
+    });
+    saveSettings();
+    rerenderTree();
+    showToast(color === 'none' ? t('toastTagCleared') : tf('toastTagApplied', { tag: t('tag_' + color) }), 'info');
     return;
   }
   if (action === 'compress') {
-    await window.api.compressZip(selected);
+    const res = await window.api.compressZip(selected);
+    if (res && res.error) showToast(`${t('errorPrefix')}: ${res.error}`, 'error');
+    else showToast(t('toastCompressed'), 'success');
     await reloadCurrentDir();
     return;
   }
@@ -3688,7 +4757,9 @@ window.api.onContextAction && window.api.onContextAction(async (action) => {
     return;
   }
   if (action === 'trash') {
-    await window.api.trashItem(selected);
+    const res = await window.api.trashItem(selected);
+    if (res && res.error) showToast(`${t('errorPrefix')}: ${res.error}`, 'error');
+    else showToast(tf('toastTrashed', { n: selected.length }), 'info');
     state.selectedItems.clear();
     state.selectedFile = null;
     await reloadCurrentDir();
@@ -3698,46 +4769,51 @@ window.api.onContextAction && window.api.onContextAction(async (action) => {
     const targetDir = (state.selectedFile && state.selectedFile.isDir) ? state.selectedFile.fullPath : state.currentPath;
     let res;
     if (action === 'new-folder') {
-      const p = window.api.pathJoin(targetDir, 'Nueva_Carpeta');
+      const p = window.api.pathJoin(targetDir, state.lang === 'en' ? 'New_Folder' : 'Nueva_Carpeta');
       res = await window.api.createFolder(p);
     } else {
       const ext = action.replace('new-file-', '');
-      const p = window.api.pathJoin(targetDir, `Nuevo_Archivo.${ext}`);
+      const base = state.lang === 'en' ? 'New_File' : 'Nuevo_Archivo';
+      const p = window.api.pathJoin(targetDir, `${base}.${ext}`);
       res = await window.api.createFile(p);
     }
-    if (res && res.error) alert('Error: ' + res.error);
+    if (res && res.error) showToast(`${t('errorPrefix')}: ${res.error}`, 'error');
     await reloadCurrentDir();
     if (res && res.success) {
       setTimeout(() => {
-        const item = state.treeItems.find(t => t.entry.fullPath === res.filePath);
+        const item = state.treeItems.find(item => item.entry.fullPath === res.filePath);
         if(item) startRename(item.entry);
       }, 50);
     }
     return;
   }
   if (action === 'delete') {
-    await window.api.delete(selected);
+    const res = await window.api.delete(selected);
+    if (res && res.error) showToast(`${t('errorPrefix')}: ${res.error}`, 'error');
     state.selectedItems.clear();
     state.selectedFile = null;
     await reloadCurrentDir();
   } else if (action === 'rename') {
     if (selected.length === 1) {
-      const item = state.treeItems.find(t=>t.entry.fullPath===selected[0]);
+      const item = state.treeItems.find(item=>item.entry.fullPath===selected[0]);
       if(item) startRename(item.entry);
     } else {
       openBatchRename(selected);
     }
   } else if (action === 'copy') {
     window._clipboard = { type: 'copy', paths: selected };
+    showToast(tf('toastClipCopied', { n: selected.length }), 'info');
   } else if (action === 'paste') {
-    if(window._clipboard && window._clipboard.paths.length > 0) {
+    if(window._clipboard && window._clipboard.paths.length > 0 && state.currentPath) {
       const dest = (state.selectedFile && state.selectedFile.isDir) ? state.selectedFile.fullPath : state.currentPath;
       const valid = window._clipboard.paths.filter(p => p !== dest);
       if(valid.length) {
-        const res = await window.api[window._clipboard.type](valid, dest);
-        if(window._clipboard.type === 'move') window._clipboard = null;
-        if (res && res.error) alert('Error: ' + res.error);
-        await reloadCurrentDir();
+        const opType = window._clipboard.type;
+        const res = await safeFileTransfer(opType, valid, dest);
+        if (!res?.cancelled && !res?.error) {
+          if(opType === 'move') window._clipboard = null;
+          await reloadCurrentDir();
+        }
       }
     }
   }

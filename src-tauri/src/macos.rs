@@ -1,17 +1,249 @@
-use crate::fs_ops::SuccessResult;
+use crate::fs_ops::{CreatedResult, SuccessResult};
 use crate::id3::extract_album_art_from_file;
-use crate::security::is_protected_system_path;
-use serde::Deserialize;
-use std::path::Path;
+use crate::security::{is_protected_system_path, normalize_lexical};
+use serde::{Deserialize, Serialize};
+use std::fs;
+use std::path::{Path, PathBuf};
 use std::process::Command;
-use tauri::menu::{MenuBuilder, MenuItemBuilder, SubmenuBuilder};
+use tauri::menu::{CheckMenuItemBuilder, MenuBuilder, MenuItemBuilder, SubmenuBuilder};
 use tauri::{AppHandle, WebviewWindow};
+
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct VolumeEntry {
+    pub name: String,
+    pub path: String,
+    pub is_external: bool,
+}
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ContextMenuOpts {
     pub can_paste: bool,
     pub item_count: usize,
+    #[serde(default)]
+    pub lang: Option<String>,
+    #[serde(default)]
+    pub is_archive: Option<bool>,
+    #[serde(default)]
+    pub current_tag: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ArchiveKind {
+    Zip,
+    Tar,
+}
+
+pub(crate) fn archive_kind_and_stem(file_name: &str) -> Option<(ArchiveKind, String)> {
+    let lower = file_name.to_ascii_lowercase();
+    let compound_tar = [".tar.gz", ".tar.bz2", ".tar.xz"];
+    for ext in compound_tar {
+        if lower.ends_with(ext) {
+            let stem_len = file_name.len().saturating_sub(ext.len());
+            let stem = file_name[..stem_len].to_string();
+            let stem = if stem.is_empty() {
+                "extracted".to_string()
+            } else {
+                stem
+            };
+            return Some((ArchiveKind::Tar, stem));
+        }
+    }
+
+    if lower.ends_with(".zip") {
+        let stem_len = file_name.len().saturating_sub(4);
+        let stem = file_name[..stem_len].to_string();
+        let stem = if stem.is_empty() {
+            "extracted".to_string()
+        } else {
+            stem
+        };
+        return Some((ArchiveKind::Zip, stem));
+    }
+
+    for ext in [".tgz", ".tar"] {
+        if lower.ends_with(ext) {
+            let stem_len = file_name.len().saturating_sub(ext.len());
+            let stem = file_name[..stem_len].to_string();
+            let stem = if stem.is_empty() {
+                "extracted".to_string()
+            } else {
+                stem
+            };
+            return Some((ArchiveKind::Tar, stem));
+        }
+    }
+
+    None
+}
+
+pub(crate) fn unique_extract_dir(archive_path: &Path) -> Result<(ArchiveKind, PathBuf), String> {
+    let parent = archive_path
+        .parent()
+        .ok_or_else(|| format!("Ruta padre inválida: {}", archive_path.display()))?;
+    let file_name = archive_path
+        .file_name()
+        .ok_or_else(|| format!("Nombre de archivo inválido: {}", archive_path.display()))?
+        .to_string_lossy();
+
+    let (kind, stem) = archive_kind_and_stem(&file_name)
+        .ok_or_else(|| format!("Formato de archivo no soportado: {file_name}"))?;
+
+    let mut dest = parent.join(&stem);
+    let mut idx = 1usize;
+    while dest.exists() || dest.symlink_metadata().is_ok() {
+        dest = parent.join(format!("{stem} {idx}"));
+        idx += 1;
+    }
+
+    Ok((kind, dest))
+}
+
+pub(crate) fn validate_eject_volume_path(volume_path: &str) -> Result<(), String> {
+    if volume_path.trim().is_empty() || volume_path.contains('\0') {
+        return Err("Ruta de volumen inválida.".to_string());
+    }
+    if !volume_path.starts_with("/Volumes/") {
+        return Err("Solo se pueden expulsar volúmenes montados en /Volumes/.".to_string());
+    }
+    let normalized = normalize_lexical(Path::new(volume_path));
+    if normalized.parent() != Some(Path::new("/Volumes")) {
+        return Err("Ruta de volumen inválida.".to_string());
+    }
+    if is_protected_system_path(volume_path) {
+        return Err("Acceso denegado: no se puede expulsar un volumen del sistema.".to_string());
+    }
+    Ok(())
+}
+
+pub(crate) fn get_volumes_in(volumes_dir: &Path) -> Vec<VolumeEntry> {
+    let Ok(entries) = fs::read_dir(volumes_dir) else {
+        return Vec::new();
+    };
+
+    let root = Path::new("/");
+    let mut volumes = Vec::new();
+
+    for entry in entries.flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if name.starts_with('.') {
+            continue;
+        }
+        let path = entry.path();
+        let Ok(canonical) = path.canonicalize() else {
+            continue;
+        };
+        if canonical == root {
+            continue;
+        }
+        if !fs::metadata(&path).map(|m| m.is_dir()).unwrap_or(false) {
+            continue;
+        }
+        volumes.push(VolumeEntry {
+            name,
+            path: path.to_string_lossy().into_owned(),
+            is_external: true,
+        });
+    }
+
+    volumes.sort_by(|a, b| {
+        a.name
+            .to_lowercase()
+            .cmp(&b.name.to_lowercase())
+            .then_with(|| a.name.cmp(&b.name))
+    });
+    volumes
+}
+
+#[tauri::command]
+pub async fn fs_get_volumes() -> Vec<VolumeEntry> {
+    tauri::async_runtime::spawn_blocking(|| get_volumes_in(Path::new("/Volumes")))
+        .await
+        .unwrap_or_default()
+}
+
+#[tauri::command]
+pub async fn fs_eject_volume(volume_path: String) -> Result<SuccessResult, String> {
+    validate_eject_volume_path(&volume_path)?;
+
+    tauri::async_runtime::spawn_blocking(move || {
+        let output = Command::new("diskutil")
+            .args(["eject", &volume_path])
+            .output()
+            .map_err(|e| e.to_string())?;
+
+        if !output.status.success() {
+            let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
+            let msg = if !stderr.is_empty() {
+                stderr
+            } else {
+                let stdout = String::from_utf8_lossy(&output.stdout).trim().to_string();
+                if !stdout.is_empty() {
+                    stdout
+                } else {
+                    format!("diskutil eject exited with status {}", output.status)
+                }
+            };
+            return Err(msg);
+        }
+
+        Ok(SuccessResult { success: true })
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn fs_extract_archive(archive_path: String) -> Result<CreatedResult, String> {
+    if is_protected_system_path(&archive_path) {
+        return Err("Acceso denegado a ruta protegida del sistema.".to_string());
+    }
+
+    tauri::async_runtime::spawn_blocking(move || {
+        let path = Path::new(&archive_path);
+        let meta = fs::metadata(path).map_err(|e| e.to_string())?;
+        if !meta.is_file() {
+            return Err("La ruta especificada no es un archivo comprimido válido.".to_string());
+        }
+
+        let (kind, dest_dir) = unique_extract_dir(path)?;
+        let dest_str = dest_dir.to_string_lossy().into_owned();
+        if is_protected_system_path(&dest_str) {
+            return Err("Acceso denegado a ruta protegida del sistema.".to_string());
+        }
+
+        fs::create_dir_all(&dest_dir).map_err(|e| e.to_string())?;
+
+        let output = match kind {
+            ArchiveKind::Zip => Command::new("ditto")
+                .args(["-x", "-k", &archive_path, &dest_str])
+                .output()
+                .map_err(|e| e.to_string())?,
+            ArchiveKind::Tar => Command::new("tar")
+                .args(["-xf", &archive_path, "-C", &dest_str])
+                .output()
+                .map_err(|e| e.to_string())?,
+        };
+
+        if !output.status.success() {
+            let _ = fs::remove_dir(&dest_dir);
+            let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
+            let msg = if !stderr.is_empty() {
+                stderr
+            } else {
+                format!("Extraction failed with status {}", output.status)
+            };
+            return Err(msg);
+        }
+
+        Ok(CreatedResult {
+            success: true,
+            file_path: dest_str,
+        })
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -135,16 +367,39 @@ pub fn show_context_menu(
     window: WebviewWindow,
     opts: ContextMenuOpts,
 ) -> Result<(), String> {
+    let is_en = opts
+        .lang
+        .as_deref()
+        .is_some_and(|l| l.eq_ignore_ascii_case("en"));
+    let t = |es: &'static str, en: &'static str| if is_en { en } else { es };
+
     let has_items = opts.item_count > 0;
     let rename_label = if opts.item_count > 1 {
-        format!("Renombrar {} ítems...", opts.item_count)
+        if is_en {
+            format!("Rename {} items...", opts.item_count)
+        } else {
+            format!("Renombrar {} ítems...", opts.item_count)
+        }
     } else {
-        "Renombrar".to_string()
+        t("Renombrar", "Rename").to_string()
     };
 
     let item = |id: &str, label: &str, enabled: bool| {
         MenuItemBuilder::with_id(id, label)
             .enabled(enabled)
+            .build(&app)
+    };
+
+    let current_tag = opts
+        .current_tag
+        .as_deref()
+        .map(|s| s.trim().to_ascii_lowercase());
+
+    let tag_item = |id: &str, tag_key: &str, label: &str| {
+        let checked = current_tag.as_deref() == Some(tag_key);
+        CheckMenuItemBuilder::with_id(id, label)
+            .checked(checked)
+            .enabled(has_items)
             .build(&app)
     };
 
@@ -154,57 +409,289 @@ pub fn show_context_menu(
 
     if opts.item_count > 1 {
         builder = builder.item(
-            &item("ctx:batch-rename", "Renombrado Masivo (Batch)...", true)
-                .map_err(|e| e.to_string())?,
+            &item(
+                "ctx:batch-rename",
+                t("Renombrado Masivo (Batch)...", "Batch Rename..."),
+                true,
+            )
+            .map_err(|e| e.to_string())?,
         );
     }
 
-    let new_submenu = SubmenuBuilder::new(&app, "Nuevo")
-        .item(&item("ctx:new-folder", "Carpeta", true).map_err(|e| e.to_string())?)
+    let new_submenu = SubmenuBuilder::new(&app, t("Nuevo", "New"))
+        .item(&item("ctx:new-folder", t("Carpeta", "Folder"), true).map_err(|e| e.to_string())?)
         .separator()
         .item(
-            &item("ctx:new-file-txt", "Documento de texto (.txt)", true)
+            &item(
+                "ctx:new-file-txt",
+                t("Documento de texto (.txt)", "Text Document (.txt)"),
+                true,
+            )
+            .map_err(|e| e.to_string())?,
+        )
+        .item(
+            &item(
+                "ctx:new-file-md",
+                t("Documento Markdown (.md)", "Markdown Document (.md)"),
+                true,
+            )
+            .map_err(|e| e.to_string())?,
+        )
+        .item(
+            &item(
+                "ctx:new-file-html",
+                t("Archivo HTML (.html)", "HTML File (.html)"),
+                true,
+            )
+            .map_err(|e| e.to_string())?,
+        )
+        .item(
+            &item(
+                "ctx:new-file-js",
+                t("Archivo JavaScript (.js)", "JavaScript File (.js)"),
+                true,
+            )
+            .map_err(|e| e.to_string())?,
+        )
+        .build()
+        .map_err(|e| e.to_string())?;
+
+    let tags_submenu = SubmenuBuilder::new(&app, t("Etiquetas", "Tags"))
+        .enabled(has_items)
+        .item(&tag_item("ctx:tag-red", "red", t("🔴 Rojo", "🔴 Red")).map_err(|e| e.to_string())?)
+        .item(
+            &tag_item("ctx:tag-orange", "orange", t("🟠 Naranja", "🟠 Orange"))
                 .map_err(|e| e.to_string())?,
         )
         .item(
-            &item("ctx:new-file-md", "Documento Markdown (.md)", true)
+            &tag_item("ctx:tag-yellow", "yellow", t("🟡 Amarillo", "🟡 Yellow"))
                 .map_err(|e| e.to_string())?,
         )
-        .item(&item("ctx:new-file-html", "Archivo HTML (.html)", true).map_err(|e| e.to_string())?)
         .item(
-            &item("ctx:new-file-js", "Archivo JavaScript (.js)", true)
+            &tag_item("ctx:tag-green", "green", t("🟢 Verde", "🟢 Green"))
+                .map_err(|e| e.to_string())?,
+        )
+        .item(
+            &tag_item("ctx:tag-blue", "blue", t("🔵 Azul", "🔵 Blue"))
+                .map_err(|e| e.to_string())?,
+        )
+        .item(
+            &tag_item("ctx:tag-purple", "purple", t("🟣 Violeta", "🟣 Purple"))
+                .map_err(|e| e.to_string())?,
+        )
+        .separator()
+        .item(
+            &item("ctx:tag-none", t("Quitar etiqueta", "Clear Tag"), has_items)
                 .map_err(|e| e.to_string())?,
         )
         .build()
         .map_err(|e| e.to_string())?;
 
-    let menu = builder
+    builder = builder
         .item(
-            &item("ctx:add-to-drop-stack", "Añadir a Drop Stack", has_items)
+            &item("ctx:duplicate", t("Duplicar", "Duplicate"), has_items)
                 .map_err(|e| e.to_string())?,
         )
+        .item(
+            &item(
+                "ctx:add-to-drop-stack",
+                t("Añadir a Drop Stack", "Add to Drop Stack"),
+                has_items,
+            )
+            .map_err(|e| e.to_string())?,
+        )
         .separator()
-        .item(&item("ctx:copy", "Copiar", has_items).map_err(|e| e.to_string())?)
-        .item(&item("ctx:copy-path", "Copiar ruta completa", has_items).map_err(|e| e.to_string())?)
-        .item(&item("ctx:paste", "Pegar", opts.can_paste).map_err(|e| e.to_string())?)
+        .item(&item("ctx:copy", t("Copiar", "Copy"), has_items).map_err(|e| e.to_string())?)
+        .item(
+            &item(
+                "ctx:copy-path",
+                t("Copiar ruta completa", "Copy Full Path"),
+                has_items,
+            )
+            .map_err(|e| e.to_string())?,
+        )
+        .item(&item("ctx:paste", t("Pegar", "Paste"), opts.can_paste).map_err(|e| e.to_string())?)
         .separator()
         .item(&new_submenu)
+        .item(&tags_submenu)
         .separator()
-        .item(&item("ctx:compress", "Comprimir a .ZIP", has_items).map_err(|e| e.to_string())?)
-        .separator()
-        .item(&item("ctx:open-terminal", "Abrir en Terminal", true).map_err(|e| e.to_string())?)
-        .item(&item("ctx:open-vscode", "Abrir en VS Code", true).map_err(|e| e.to_string())?)
-        .separator()
-        .item(&item("ctx:new-tab", "Abrir en nueva pestaña", true).map_err(|e| e.to_string())?)
-        .item(&item("ctx:new-window", "Abrir en nueva ventana", true).map_err(|e| e.to_string())?)
-        .separator()
-        .item(&item("ctx:trash", "Mover a la Papelera", has_items).map_err(|e| e.to_string())?)
         .item(
-            &item("ctx:delete", "Eliminar permanentemente", has_items)
-                .map_err(|e| e.to_string())?,
+            &item(
+                "ctx:compress",
+                t("Comprimir a .ZIP", "Compress to .ZIP"),
+                has_items,
+            )
+            .map_err(|e| e.to_string())?,
+        );
+
+    if opts.is_archive.unwrap_or(false) {
+        builder = builder.item(
+            &item(
+                "ctx:extract",
+                t("Descomprimir aquí", "Extract Here"),
+                has_items,
+            )
+            .map_err(|e| e.to_string())?,
+        );
+    }
+
+    let menu = builder
+        .separator()
+        .item(
+            &item(
+                "ctx:open-terminal",
+                t("Abrir en Terminal", "Open in Terminal"),
+                true,
+            )
+            .map_err(|e| e.to_string())?,
+        )
+        .item(
+            &item(
+                "ctx:open-vscode",
+                t("Abrir en VS Code", "Open in VS Code"),
+                true,
+            )
+            .map_err(|e| e.to_string())?,
+        )
+        .separator()
+        .item(
+            &item(
+                "ctx:new-tab",
+                t("Abrir en nueva pestaña", "Open in New Tab"),
+                true,
+            )
+            .map_err(|e| e.to_string())?,
+        )
+        .item(
+            &item(
+                "ctx:new-window",
+                t("Abrir en nueva ventana", "Open in New Window"),
+                true,
+            )
+            .map_err(|e| e.to_string())?,
+        )
+        .separator()
+        .item(
+            &item(
+                "ctx:trash",
+                t("Mover a la Papelera", "Move to Trash"),
+                has_items,
+            )
+            .map_err(|e| e.to_string())?,
+        )
+        .item(
+            &item(
+                "ctx:delete",
+                t("Eliminar permanentemente", "Delete Permanently"),
+                has_items,
+            )
+            .map_err(|e| e.to_string())?,
         )
         .build()
         .map_err(|e| e.to_string())?;
 
     window.popup_menu(&menu).map_err(|e| e.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tempfile::TempDir;
+
+    #[test]
+    fn archive_kind_and_stem_strips_supported_extensions() {
+        assert_eq!(
+            archive_kind_and_stem("project.zip"),
+            Some((ArchiveKind::Zip, "project".to_string()))
+        );
+        assert_eq!(
+            archive_kind_and_stem("backup.tar.gz"),
+            Some((ArchiveKind::Tar, "backup".to_string()))
+        );
+        assert_eq!(
+            archive_kind_and_stem("release.TGZ"),
+            Some((ArchiveKind::Tar, "release".to_string()))
+        );
+        assert_eq!(
+            archive_kind_and_stem("logs.tar"),
+            Some((ArchiveKind::Tar, "logs".to_string()))
+        );
+        assert_eq!(
+            archive_kind_and_stem("data.tar.bz2"),
+            Some((ArchiveKind::Tar, "data".to_string()))
+        );
+        assert_eq!(
+            archive_kind_and_stem("kernel.tar.xz"),
+            Some((ArchiveKind::Tar, "kernel".to_string()))
+        );
+        assert_eq!(archive_kind_and_stem("notes.txt"), None);
+    }
+
+    #[test]
+    fn unique_extract_dir_increments_on_existing_folders() {
+        let dir = TempDir::new().unwrap();
+        let archive = dir.path().join("bundle.tar.gz");
+        fs::write(&archive, b"").unwrap();
+
+        let (kind1, dest1) = unique_extract_dir(&archive).unwrap();
+        assert_eq!(kind1, ArchiveKind::Tar);
+        assert_eq!(dest1, dir.path().join("bundle"));
+
+        fs::create_dir(&dest1).unwrap();
+        let (_, dest2) = unique_extract_dir(&archive).unwrap();
+        assert_eq!(dest2, dir.path().join("bundle 1"));
+
+        fs::create_dir(&dest2).unwrap();
+        let (_, dest3) = unique_extract_dir(&archive).unwrap();
+        assert_eq!(dest3, dir.path().join("bundle 2"));
+    }
+
+    #[test]
+    fn validate_eject_volume_path_enforces_volumes_boundary() {
+        assert!(validate_eject_volume_path("/Volumes/ExternalSSD").is_ok());
+        assert!(validate_eject_volume_path("/Volumes/My Drive/").is_ok());
+
+        assert!(validate_eject_volume_path("/").is_err());
+        assert!(validate_eject_volume_path("/System").is_err());
+        assert!(validate_eject_volume_path("/Volumes").is_err());
+        assert!(validate_eject_volume_path("/Volumes/").is_err());
+        assert!(validate_eject_volume_path("/Volumes/../System").is_err());
+        assert!(validate_eject_volume_path("/Volumes/Disk/Subfolder").is_err());
+        assert!(validate_eject_volume_path("/Users/joe").is_err());
+        assert!(validate_eject_volume_path("").is_err());
+        assert!(validate_eject_volume_path("/Volumes/Bad\0Name").is_err());
+    }
+
+    #[test]
+    fn get_volumes_in_filters_hidden_and_sorts_alphabetically() {
+        let dir = TempDir::new().unwrap();
+        fs::create_dir(dir.path().join("ZetaDrive")).unwrap();
+        fs::create_dir(dir.path().join("alpha_usb")).unwrap();
+        fs::create_dir(dir.path().join(".hidden_vol")).unwrap();
+        fs::write(dir.path().join("regular_file"), "ignore").unwrap();
+
+        let vols = get_volumes_in(dir.path());
+        let names: Vec<&str> = vols.iter().map(|v| v.name.as_str()).collect();
+        assert_eq!(names, vec!["alpha_usb", "ZetaDrive"]);
+        assert!(vols.iter().all(|v| v.is_external));
+    }
+
+    #[test]
+    fn context_menu_opts_preserves_backwards_compatibility() {
+        let minimal: ContextMenuOpts =
+            serde_json::from_str(r#"{"canPaste":true,"itemCount":2}"#).unwrap();
+        assert!(minimal.can_paste);
+        assert_eq!(minimal.item_count, 2);
+        assert!(minimal.lang.is_none());
+        assert!(minimal.is_archive.is_none());
+        assert!(minimal.current_tag.is_none());
+
+        let full: ContextMenuOpts = serde_json::from_str(
+            r#"{"canPaste":false,"itemCount":1,"lang":"en","isArchive":true,"currentTag":"blue"}"#,
+        )
+        .unwrap();
+        assert_eq!(full.lang.as_deref(), Some("en"));
+        assert_eq!(full.is_archive, Some(true));
+        assert_eq!(full.current_tag.as_deref(), Some("blue"));
+    }
 }

@@ -134,6 +134,16 @@
                 <button class="smart-filter" data-type="video" role="menuitem"><span>Video</span></button>
                 <button class="smart-filter" data-type="doc" role="menuitem"><span>Documentos</span></button>
               </div>
+              <div class="filter-sep" aria-hidden="true"></div>
+              <div id="filter-tags-label" class="filter-section-label">Etiquetas</div>
+              <div id="tag-filters" role="group" aria-label="Filtrar por etiqueta">
+                <button type="button" class="tag-filter-dot" data-tag="red" title="Rojo" aria-label="Rojo"></button>
+                <button type="button" class="tag-filter-dot" data-tag="orange" title="Naranja" aria-label="Naranja"></button>
+                <button type="button" class="tag-filter-dot" data-tag="yellow" title="Amarillo" aria-label="Amarillo"></button>
+                <button type="button" class="tag-filter-dot" data-tag="green" title="Verde" aria-label="Verde"></button>
+                <button type="button" class="tag-filter-dot" data-tag="blue" title="Azul" aria-label="Azul"></button>
+                <button type="button" class="tag-filter-dot" data-tag="purple" title="Morado" aria-label="Morado"></button>
+              </div>
             </div>
           </div>
 
@@ -267,7 +277,7 @@
           <path d="M11 11l3.5 3.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
         </svg>
         <input id="cmd-palette-input" type="text" placeholder="Escribe para buscar archivos, carpetas o comandos..." autocomplete="off" spellcheck="false" />
-        <span class="cmd-shortcut-hint">ESC para cerrar</span>
+        <span id="cmd-shortcut-hint" class="cmd-shortcut-hint">ESC para cerrar</span>
       </div>
       <div id="cmd-palette-results"></div>
     </div>
@@ -277,7 +287,7 @@
   <div id="batch-rename-overlay" class="hidden">
     <div id="batch-rename-modal">
       <div class="brm-header">
-        <span>✏️ Renombrado Masivo</span>
+        <span id="brm-modal-title">✏️ Renombrado Masivo</span>
         <button id="brm-close" class="brm-close-btn">&times;</button>
       </div>
       <div class="brm-body">
@@ -343,8 +353,8 @@
   <div id="disk-analyzer-overlay" class="cmd-palette-overlay hidden">
     <div id="disk-analyzer-modal" class="brm-window" style="width: 520px;">
       <div class="brm-header">
-        <div class="brm-title">📊 Analizador de Espacio en Disco</div>
-        <button id="disk-analyzer-close" class="brm-close">✕</button>
+        <div id="disk-analyzer-title" class="brm-title">📊 Analizador de Espacio en Disco</div>
+        <button id="disk-analyzer-close" class="brm-close" aria-label="Cerrar">✕</button>
       </div>
       <div class="brm-body" id="disk-analyzer-body">
         <div style="text-align:center;padding:24px;color:var(--t2);">Cargando análisis...</div>
@@ -389,6 +399,37 @@
       </div>
     </div>
   </div>
+
+  <!-- ── Conflict Resolution Sheet Modal (macOS native sheet) ── -->
+  <div id="conflict-overlay" class="hidden" role="dialog" aria-modal="true" aria-labelledby="conflict-title">
+    <div id="conflict-modal">
+      <div class="conflict-head">
+        <div class="conflict-icon" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 20 20" fill="none">
+            <path d="M10 2.6L18 16.4H2L10 2.6Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
+            <path d="M10 7.5V11.3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+            <circle cx="10" cy="14" r="0.9" fill="currentColor"/>
+          </svg>
+        </div>
+        <div class="conflict-copy">
+          <h2 id="conflict-title">Ya existe un elemento con el mismo nombre</h2>
+          <p id="conflict-desc">Algunos archivos ya existen en la carpeta de destino. Elige cómo resolver el conflicto.</p>
+        </div>
+      </div>
+      <div id="conflict-list" class="conflict-list" role="list"></div>
+      <div class="conflict-actions">
+        <button type="button" id="conflict-btn-cancel" class="conflict-btn conflict-btn-ghost">Cancelar</button>
+        <div class="conflict-actions-right">
+          <button type="button" id="conflict-btn-skip" class="conflict-btn conflict-btn-sec">Omitir</button>
+          <button type="button" id="conflict-btn-replace" class="conflict-btn conflict-btn-danger">Reemplazar</button>
+          <button type="button" id="conflict-btn-keep" class="conflict-btn conflict-btn-pri">Mantener ambos</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── Quiet Native macOS Toast Container ── -->
+  <div id="toast-container" aria-live="polite" aria-atomic="false"></div>
 
   <script src="tauri-bridge.js"></script>
   <script src="app.js"></script>

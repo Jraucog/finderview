@@ -47,11 +47,15 @@
     readText:      (filePath)                  => safeInvoke('fs_read_text', { filePath }),
     writeFile:     (filePath, content)         => safeInvoke('fs_write_file', { filePath, content }),
     rename:        (oldPath, newName)          => safeInvoke('fs_rename', { oldPath, newName }),
-    copy:          (sourcePaths, destDir)      => safeInvoke('fs_copy', { sourcePaths: Array.isArray(sourcePaths) ? sourcePaths : [sourcePaths], destDir }),
-    move:          (sourcePaths, destDir)      => safeInvoke('fs_move', { sourcePaths: Array.isArray(sourcePaths) ? sourcePaths : [sourcePaths], destDir }),
+    copy:          (sourcePaths, destDir, conflictPolicy) => safeInvoke('fs_copy', { sourcePaths: Array.isArray(sourcePaths) ? sourcePaths : [sourcePaths], destDir, conflictPolicy: conflictPolicy || null }),
+    move:          (sourcePaths, destDir, conflictPolicy) => safeInvoke('fs_move', { sourcePaths: Array.isArray(sourcePaths) ? sourcePaths : [sourcePaths], destDir, conflictPolicy: conflictPolicy || null }),
+    checkConflicts:(sourcePaths, destDir)      => invoke('fs_check_conflicts', { sourcePaths: Array.isArray(sourcePaths) ? sourcePaths : [sourcePaths], destDir }).catch(() => []),
+    duplicate:     (sourcePaths)               => safeInvoke('fs_duplicate', { sourcePaths: Array.isArray(sourcePaths) ? sourcePaths : [sourcePaths] }),
+    extractArchive:(archivePath)               => safeInvoke('fs_extract_archive', { archivePath }),
     createFile:    (filePath)                  => safeInvoke('fs_create_file', { filePath }),
     createFolder:  (folderPath)                => safeInvoke('fs_create_folder', { folderPath }),
     delete:        (targetPaths)               => safeInvoke('fs_delete', { targetPaths: Array.isArray(targetPaths) ? targetPaths : [targetPaths] }),
+    watchDir:      (dirPath)                   => safeInvoke('fs_watch_dir', { dirPath }),
 
     // ── macOS Native Actions ──
     trashItem:     (filePaths)                 => safeInvoke('fs_trash_item', { filePaths: Array.isArray(filePaths) ? filePaths : [filePaths] }),
@@ -65,6 +69,8 @@
     getAlbumArt:   (filePath)                  => invoke('fs_get_album_art', { filePath }).catch(() => null),
     getHomeDirs:   ()                          => invoke('fs_get_home_dirs'),
     getiCloudPath: ()                          => invoke('fs_get_icloud_path').catch(() => null),
+    getVolumes:    ()                          => invoke('fs_get_volumes').catch(() => []),
+    ejectVolume:   (volumePath)                => safeInvoke('fs_eject_volume', { volumePath }),
     openFolderDialog: ()                       => invoke('open_folder_dialog').catch(() => null),
 
     // ── Media Protocol & Path Helpers ──
@@ -80,6 +86,9 @@
       opts: {
         canPaste: !!(opts && opts.canPaste),
         itemCount: Number(opts?.itemCount || 0),
+        lang: opts?.lang || 'es',
+        isArchive: !!opts?.isArchive,
+        currentTag: opts?.currentTag || null,
       },
     }).catch(() => {}),
 
@@ -89,6 +98,12 @@
     },
     onContextAction: (callback) => {
       if (listen) listen('context-menu-action', (ev) => callback(ev.payload));
+    },
+    onFsChanged: (callback) => {
+      if (listen) listen('fs-changed', (ev) => callback(ev.payload));
+    },
+    onAppMenuAction: (callback) => {
+      if (listen) listen('app-menu-action', (ev) => callback(ev.payload));
     },
     onNativeFileDrop: (callback) => {
       const webview = tauri.webview?.getCurrentWebview?.();

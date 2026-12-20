@@ -3,8 +3,10 @@ pub mod id3;
 pub mod macos;
 pub mod scanner;
 pub mod security;
+pub mod watcher;
 
 use std::sync::atomic::{AtomicU64, Ordering};
+use tauri::menu::{MenuBuilder, MenuItemBuilder, PredefinedMenuItem, SubmenuBuilder};
 use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 use tauri_plugin_clipboard_manager::ClipboardExt;
 use tauri_plugin_dialog::DialogExt;
@@ -93,24 +95,113 @@ fn encode_uri_component(input: &str) -> String {
     out
 }
 
+fn emit_to_focused_window(app: &AppHandle, event_name: &str, payload: &str) {
+    let target = app
+        .webview_windows()
+        .into_values()
+        .find(|w| w.is_focused().unwrap_or(false));
+    if let Some(win) = target {
+        let _ = win.emit(event_name, payload);
+    } else {
+        let _ = app.emit(event_name, payload);
+    }
+}
+
+fn build_app_menu(app: &tauri::App) -> tauri::Result<tauri::menu::Menu<tauri::Wry>> {
+    let app_submenu = SubmenuBuilder::new(app, "FinderView")
+        .item(&PredefinedMenuItem::about(app, None, None)?)
+        .separator()
+        .item(&PredefinedMenuItem::hide(app, None)?)
+        .item(&PredefinedMenuItem::hide_others(app, None)?)
+        .item(&PredefinedMenuItem::show_all(app, None)?)
+        .separator()
+        .item(&PredefinedMenuItem::quit(app, None)?)
+        .build()?;
+
+    let new_tab = MenuItemBuilder::with_id("app:new-tab", "New Tab")
+        .accelerator("CmdOrCtrl+T")
+        .build(app)?;
+    let new_win = MenuItemBuilder::with_id("app:new-window", "New Window")
+        .accelerator("CmdOrCtrl+N")
+        .build(app)?;
+    let close_tab = MenuItemBuilder::with_id("app:close-tab", "Close Tab")
+        .accelerator("CmdOrCtrl+W")
+        .build(app)?;
+
+    let file_submenu = SubmenuBuilder::new(app, "File")
+        .item(&new_tab)
+        .item(&new_win)
+        .separator()
+        .item(&close_tab)
+        .build()?;
+
+    let edit_submenu = SubmenuBuilder::new(app, "Edit")
+        .item(&PredefinedMenuItem::undo(app, None)?)
+        .item(&PredefinedMenuItem::redo(app, None)?)
+        .separator()
+        .item(&PredefinedMenuItem::cut(app, None)?)
+        .item(&PredefinedMenuItem::copy(app, None)?)
+        .item(&PredefinedMenuItem::paste(app, None)?)
+        .item(&PredefinedMenuItem::select_all(app, None)?)
+        .build()?;
+
+    let toggle_sidebar = MenuItemBuilder::with_id("app:toggle-sidebar", "Toggle Sidebar")
+        .accelerator("CmdOrCtrl+B")
+        .build(app)?;
+    let toggle_hidden = MenuItemBuilder::with_id("app:toggle-hidden", "Toggle Hidden Files")
+        .accelerator("CmdOrCtrl+Shift+.")
+        .build(app)?;
+
+    let view_submenu = SubmenuBuilder::new(app, "View")
+        .item(&toggle_sidebar)
+        .item(&toggle_hidden)
+        .build()?;
+
+    let close_win = MenuItemBuilder::with_id("app:close-window", "Close Window")
+        .accelerator("CmdOrCtrl+Shift+W")
+        .build(app)?;
+
+    let window_submenu = SubmenuBuilder::new(app, "Window")
+        .item(&PredefinedMenuItem::minimize(app, None)?)
+        .item(&PredefinedMenuItem::maximize(app, Some("Zoom"))?)
+        .separator()
+        .item(&close_win)
+        .build()?;
+
+    MenuBuilder::new(app)
+        .item(&app_submenu)
+        .item(&file_submenu)
+        .item(&edit_submenu)
+        .item(&view_submenu)
+        .item(&window_submenu)
+        .build()
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_clipboard_manager::init())
+        .setup(|app| {
+            app.manage(watcher::WatcherHandle::new(None));
+            let menu = build_app_menu(app)?;
+            app.set_menu(menu)?;
+            Ok(())
+        })
         .on_menu_event(|app, event| {
             let id = event.id().as_ref();
-            if let Some(action) = id.strip_prefix("ctx:") {
-                // Emit context-menu-action to the focused window (fallback to all windows)
-                let target = app
+            if id == "app:close-window" {
+                if let Some(win) = app
                     .webview_windows()
                     .into_values()
-                    .find(|w| w.is_focused().unwrap_or(false));
-                if let Some(win) = target {
-                    let _ = win.emit("context-menu-action", action);
-                } else {
-                    let _ = app.emit("context-menu-action", action);
+                    .find(|w| w.is_focused().unwrap_or(false))
+                {
+                    let _ = win.close();
                 }
+            } else if let Some(action) = id.strip_prefix("ctx:") {
+                emit_to_focused_window(app, "context-menu-action", action);
+            } else if let Some(action) = id.strip_prefix("app:") {
+                emit_to_focused_window(app, "app-menu-action", action);
             }
         })
         .invoke_handler(tauri::generate_handler![
@@ -120,8 +211,10 @@ pub fn run() {
             fs_ops::fs_read_text,
             fs_ops::fs_write_file,
             fs_ops::fs_rename,
+            fs_ops::fs_check_conflicts,
             fs_ops::fs_copy,
             fs_ops::fs_move,
+            fs_ops::fs_duplicate,
             fs_ops::fs_create_file,
             fs_ops::fs_create_folder,
             fs_ops::fs_delete,
@@ -139,7 +232,11 @@ pub fn run() {
             macos::fs_open_terminal,
             macos::fs_open_editor,
             macos::fs_compress_zip,
+            macos::fs_extract_archive,
+            macos::fs_get_volumes,
+            macos::fs_eject_volume,
             macos::show_context_menu,
+            watcher::fs_watch_dir,
             open_folder_dialog,
             clipboard_write,
             new_window,
