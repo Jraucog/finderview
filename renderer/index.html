@@ -43,102 +43,120 @@
       </div>
 
       <header id="toolbar" data-tauri-drag-region>
-        <!-- Sidebar Toggle & Navigation History Buttons -->
+        <!-- Sidebar Toggle & Navigation History -->
         <div id="nav-history">
           <button id="btn-toggle-sidebar" class="nav-hist-btn" title="Ocultar/Mostrar Barra Lateral (⌘B)" aria-label="Barra Lateral">
-            <svg width="15" height="15" viewBox="0 0 15 15" fill="none">
-              <rect x="1.5" y="2" width="12" height="11" rx="1.2" stroke="currentColor" stroke-width="1.3"/>
-              <line x1="5.5" y1="2" x2="5.5" y2="13" stroke="currentColor" stroke-width="1.3"/>
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+              <rect x="1.5" y="2.5" width="13" height="11" rx="2" stroke="currentColor" stroke-width="1.3"/>
+              <line x1="5.75" y1="2.5" x2="5.75" y2="13.5" stroke="currentColor" stroke-width="1.3"/>
             </svg>
           </button>
+          <span class="toolbar-sep" aria-hidden="true"></span>
           <button id="btn-hist-back" class="nav-hist-btn" title="Atrás (⌘[)" aria-label="Atrás" disabled>
-            <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
-              <path d="M8.5 3.5L5 7l3.5 3.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+            <svg width="15" height="15" viewBox="0 0 15 15" fill="none">
+              <path d="M9.2 3.5L5.2 7.5l4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
             </svg>
           </button>
           <button id="btn-hist-forward" class="nav-hist-btn" title="Adelante (⌘])" aria-label="Adelante" disabled>
-            <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
-              <path d="M5.5 3.5L9 7l-3.5 3.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+            <svg width="15" height="15" viewBox="0 0 15 15" fill="none">
+              <path d="M5.8 3.5l4 4-4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
             </svg>
           </button>
           <button id="btn-hist-up" class="nav-hist-btn" title="Carpeta Superior (⌘↑)" aria-label="Carpeta Superior">
-            <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
-              <path d="M3.5 8.5L7 5l3.5 3.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+            <svg width="15" height="15" viewBox="0 0 15 15" fill="none">
+              <path d="M3.5 9.2l4-4 4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
             </svg>
           </button>
         </div>
 
-        <!-- Smart Filters -->
-        <div id='smart-filters'>
-          <button class='smart-filter' data-type='image' title='Imágenes'>🖼️</button>
-          <button class='smart-filter' data-type='audio' title='Audio'>🎵</button>
-          <button class='smart-filter' data-type='video' title='Video'>🎥</button>
-          <button class='smart-filter' data-type='doc' title='Documentos'>📄</button>
-        </div>
+        <!-- Current Folder Title (Apple Finder style) -->
+        <h1 id="toolbar-folder-title" data-tauri-drag-region>FinderView</h1>
 
         <div style="flex:1;" data-tauri-drag-region></div>
 
-        <!-- Quick Jump / Command Palette -->
-        <button id="btn-cmd-palette" class="tool-btn" title="Paleta de Comandos / Salto Rápido (⌘K)">
-          <svg width="13" height="13" viewBox="0 0 14 14" fill="none">
-            <path d="M7 1v12M1 7h12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
-          </svg>
-          <span>⌘K</span>
-        </button>
-
-        <!-- Search bar -->
-        <div id="search-wrap" class="search-collapsed">
-          <button id="search-icon-btn" title="Buscar (⌘F)" aria-label="Buscar">
-            <svg width="15" height="15" viewBox="0 0 15 15" fill="none">
-              <circle cx="6.5" cy="6.5" r="4.5" stroke="currentColor" stroke-width="1.5"/>
-              <path d="M10 10l3 3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
-            </svg>
-          </button>
-          <input id="search-input" type="text" placeholder="Buscar en esta carpeta…" autocomplete="off" spellcheck="false" />
-          <button id="search-clear" class="hidden" aria-label="Limpiar búsqueda">
-            <svg width="10" height="10" viewBox="0 0 10 10" fill="none">
-              <path d="M1 1l8 8M9 1L1 9" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
-            </svg>
-          </button>
-        </div>
-
-        <!-- Actions -->
+        <!-- Actions: Native Segmented View Switcher + Layout Toggles -->
         <div id="toolbar-actions">
-          <button id="btn-view-list" class="view-btn active" title="Vista lista (⌘1)" aria-label="Lista">
-            <svg width="15" height="15" viewBox="0 0 15 15" fill="none">
-              <rect x="2" y="2.5" width="11" height="1.4" rx="0.7" fill="currentColor"/>
-              <rect x="2" y="6.8" width="11" height="1.4" rx="0.7" fill="currentColor"/>
-              <rect x="2" y="11.1" width="11" height="1.4" rx="0.7" fill="currentColor"/>
-            </svg>
-          </button>
-          <button id="btn-view-grid" class="view-btn" title="Vista íconos (⌘2)" aria-label="Íconos">
-            <svg width="15" height="15" viewBox="0 0 15 15" fill="none">
-              <rect x="1.5" y="1.5" width="5" height="5" rx="1" fill="currentColor"/>
-              <rect x="8.5" y="1.5" width="5" height="5" rx="1" fill="currentColor"/>
-              <rect x="1.5" y="8.5" width="5" height="5" rx="1" fill="currentColor"/>
-              <rect x="8.5" y="8.5" width="5" height="5" rx="1" fill="currentColor"/>
-            </svg>
-          </button>
-          <button id="btn-view-gallery" class="view-btn" title="Vista galería / multimedia (⌘3)" aria-label="Galería">
-            <svg width="15" height="15" viewBox="0 0 15 15" fill="none">
-              <rect x="1.5" y="2" width="12" height="7.5" rx="1.2" stroke="currentColor" stroke-width="1.3"/>
-              <rect x="2" y="11.5" width="2.5" height="2" rx="0.5" fill="currentColor"/>
-              <rect x="6.25" y="11.5" width="2.5" height="2" rx="0.5" fill="currentColor"/>
-              <rect x="10.5" y="11.5" width="2.5" height="2" rx="0.5" fill="currentColor"/>
-            </svg>
-          </button>
+          <div class="view-segmented" role="group" aria-label="Modo de vista">
+            <button id="btn-view-list" class="view-btn active" title="Vista lista (⌘1)" aria-label="Lista">
+              <svg width="14" height="14" viewBox="0 0 15 15" fill="none">
+                <rect x="2" y="2.8" width="11" height="1.3" rx="0.65" fill="currentColor"/>
+                <rect x="2" y="6.85" width="11" height="1.3" rx="0.65" fill="currentColor"/>
+                <rect x="2" y="10.9" width="11" height="1.3" rx="0.65" fill="currentColor"/>
+              </svg>
+            </button>
+            <button id="btn-view-grid" class="view-btn" title="Vista íconos (⌘2)" aria-label="Íconos">
+              <svg width="14" height="14" viewBox="0 0 15 15" fill="none">
+                <rect x="1.8" y="1.8" width="4.7" height="4.7" rx="1.1" fill="currentColor"/>
+                <rect x="8.5" y="1.8" width="4.7" height="4.7" rx="1.1" fill="currentColor"/>
+                <rect x="1.8" y="8.5" width="4.7" height="4.7" rx="1.1" fill="currentColor"/>
+                <rect x="8.5" y="8.5" width="4.7" height="4.7" rx="1.1" fill="currentColor"/>
+              </svg>
+            </button>
+            <button id="btn-view-gallery" class="view-btn" title="Vista galería (⌘3)" aria-label="Galería">
+              <svg width="14" height="14" viewBox="0 0 15 15" fill="none">
+                <rect x="1.6" y="2" width="11.8" height="7.4" rx="1.4" stroke="currentColor" stroke-width="1.3"/>
+                <rect x="2" y="11.3" width="2.6" height="2" rx="0.6" fill="currentColor"/>
+                <rect x="6.2" y="11.3" width="2.6" height="2" rx="0.6" fill="currentColor"/>
+                <rect x="10.4" y="11.3" width="2.6" height="2" rx="0.6" fill="currentColor"/>
+              </svg>
+            </button>
+          </div>
+
+          <span class="toolbar-sep" aria-hidden="true"></span>
+
           <button id="btn-toggle-split" class="view-btn" title="Modo Doble Panel (⌘D)" aria-label="Doble Panel">
-            <svg width="15" height="15" viewBox="0 0 15 15" fill="none">
-              <rect x="1.5" y="2" width="12" height="11" rx="1.2" stroke="currentColor" stroke-width="1.3"/>
-              <line x1="7.5" y1="2" x2="7.5" y2="13" stroke="currentColor" stroke-width="1.3"/>
+            <svg width="15" height="15" viewBox="0 0 16 16" fill="none">
+              <rect x="1.5" y="2.5" width="13" height="11" rx="2" stroke="currentColor" stroke-width="1.3"/>
+              <line x1="8" y1="2.5" x2="8" y2="13.5" stroke="currentColor" stroke-width="1.3"/>
             </svg>
           </button>
-          <button id="btn-toggle-preview" class="view-btn" title="Ocultar/Mostrar Previsualización (⌘⌥P)" aria-label="Previsualización">
-            <svg width="15" height="15" viewBox="0 0 15 15" fill="none">
-              <rect x="1.5" y="2" width="12" height="11" rx="1.2" stroke="currentColor" stroke-width="1.3"/>
-              <line x1="9.5" y1="2" x2="9.5" y2="13" stroke="currentColor" stroke-width="1.3"/>
+          <button id="btn-toggle-preview" class="view-btn" title="Previsualización (⌘⌥P)" aria-label="Previsualización">
+            <svg width="15" height="15" viewBox="0 0 16 16" fill="none">
+              <rect x="1.5" y="2.5" width="13" height="11" rx="2" stroke="currentColor" stroke-width="1.3"/>
+              <line x1="10.25" y1="2.5" x2="10.25" y2="13.5" stroke="currentColor" stroke-width="1.3"/>
             </svg>
           </button>
+
+          <span class="toolbar-sep" aria-hidden="true"></span>
+
+          <!-- Quiet Filter Popover Trigger (tucks away emoji clutter) -->
+          <div id="filter-menu-wrap">
+            <button id="btn-filter-toggle" class="view-btn" title="Filtrar por tipo de archivo" aria-label="Filtrar archivos" aria-haspopup="true" aria-expanded="false">
+              <svg width="14" height="14" viewBox="0 0 16 16" fill="none">
+                <path d="M2.2 3.2h11.6L9.4 8.3v4.1l-2.8 1.2V8.3L2.2 3.2z" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/>
+              </svg>
+              <span id="filter-active-dot" class="hidden" aria-hidden="true"></span>
+            </button>
+            <div id="filter-popover" class="hidden" role="menu" aria-label="Filtros por tipo">
+              <div id="smart-filters">
+                <button class="smart-filter" data-type="image" role="menuitem"><span>Imágenes</span></button>
+                <button class="smart-filter" data-type="audio" role="menuitem"><span>Audio</span></button>
+                <button class="smart-filter" data-type="video" role="menuitem"><span>Video</span></button>
+                <button class="smart-filter" data-type="doc" role="menuitem"><span>Documentos</span></button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Command Palette (quiet icon trigger) -->
+          <button id="btn-cmd-palette" class="tool-btn" title="Paleta de Comandos y Herramientas de Disco (⌘K)" aria-label="Paleta de Comandos">
+            <span>⌘K</span>
+          </button>
+
+          <!-- Search bar -->
+          <div id="search-wrap" class="search-collapsed">
+            <button id="search-icon-btn" title="Buscar (⌘F)" aria-label="Buscar">
+              <svg width="14" height="14" viewBox="0 0 15 15" fill="none">
+                <circle cx="6.5" cy="6.5" r="4.5" stroke="currentColor" stroke-width="1.4"/>
+                <path d="M10 10l3.2 3.2" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+              </svg>
+            </button>
+            <input id="search-input" type="text" placeholder="Buscar…" autocomplete="off" spellcheck="false" />
+            <button id="search-clear" class="hidden" aria-label="Limpiar búsqueda">
+              <svg width="10" height="10" viewBox="0 0 10 10" fill="none">
+                <path d="M1 1l8 8M9 1L1 9" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+              </svg>
+            </button>
+          </div>
         </div>
       </header>
 
@@ -195,19 +213,15 @@
         </div>
       </div>
 
-      <!-- Path bar (macOS Finder style bottom breadcrumb) -->
-      <div id="pathbar">
-        <div id="breadcrumb"></div>
-      </div>
-
-      <!-- Status bar -->
+      <!-- Unified Finder Bottom Bar (Path breadcrumb + Status info) -->
       <footer id="statusbar">
-        <span id="status-text"></span>
+        <div id="breadcrumb"></div>
         <div class="status-right-group">
+          <span id="status-text"></span>
           <span id="status-hint"></span>
           <div class="powered-by-ag" title="Desarrollado con Google Antigravity">
             <span class="ag-icon">✦</span>
-            <span>Powered by <span class="ag-text">Antigravity</span></span>
+            <span>Antigravity</span>
           </div>
         </div>
       </footer>

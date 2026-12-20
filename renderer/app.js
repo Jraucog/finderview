@@ -507,27 +507,47 @@ function buildFrequentsSection() {
   }
 }
 
+function sidebarIconSVG(iconOrKey) {
+  const s = 'width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"';
+  const map = {
+    '🖥️': `<svg ${s}><rect x="1.8" y="2.4" width="12.4" height="8.6" rx="1.5"/><path d="M5.5 13.6h5M8 11v2.6"/></svg>`,
+    '⬇️': `<svg ${s}><circle cx="8" cy="8" r="6"/><path d="M8 5.2v5.4M5.6 8.4L8 10.8l2.4-2.4"/></svg>`,
+    '📄': `<svg ${s}><path d="M4.2 2h5.2L12.5 5.1V14H4.2V2z"/><path d="M9.4 2v3.1h3.1"/></svg>`,
+    '🖼️': `<svg ${s}><rect x="2" y="2.6" width="12" height="10.8" rx="1.6"/><circle cx="5.8" cy="6.2" r="1.1"/><path d="M2.5 11.8l3.2-3.1 2.4 2.2 2.4-2.4 3 3.3"/></svg>`,
+    '🎵': `<svg ${s}><path d="M6.2 12.2V4.5l6.8-1.4v7.6"/><circle cx="4.6" cy="12.2" r="1.6"/><circle cx="11.4" cy="10.7" r="1.6"/></svg>`,
+    '🎬': `<svg ${s}><rect x="2" y="3" width="12" height="10" rx="1.6"/><path d="M6.6 6l3.8 2-3.8 2V6z" fill="currentColor" stroke="none"/></svg>`,
+    '🚀': `<svg ${s}><path d="M8 2.2L13.2 5v6L8 13.8 2.8 11V5L8 2.2z"/><path d="M8 8v5.8M8 8l5.2-3M8 8L2.8 5"/></svg>`,
+    '🏠': `<svg ${s}><path d="M2.2 7.5L8 2.6l5.8 4.9"/><path d="M4 6.5v6.7h8V6.5"/></svg>`,
+    '☁️': `<svg ${s}><path d="M4.6 12.2h7.1a2.6 2.6 0 0 0 .4-5.1A3.9 3.9 0 0 0 4.6 6a3.1 3.1 0 0 0 0 6.2z"/></svg>`,
+    '🗑️': `<svg ${s}><path d="M3 4.4h10M6 4.4V3h4v1.4M4.3 4.4l.7 8.8h6l.7-8.8"/></svg>`,
+    '📁': `<svg ${s}><path d="M2 4.5A1.5 1.5 0 0 1 3.5 3h3l1.4 1.5h4.6A1.5 1.5 0 0 1 14 6v5.5a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 2 11.5v-7z"/></svg>`,
+  };
+  return map[iconOrKey] || map['📁'];
+}
+
+function macFolderSVG() {
+  return `<svg class="mac-folder-svg" width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M1.6 4.2A1.4 1.4 0 0 1 3 2.8h3.1c.4 0 .78.17 1.05.46l.95 1.04H13a1.4 1.4 0 0 1 1.4 1.4v6.1A1.4 1.4 0 0 1 13 13.2H3a1.4 1.4 0 0 1-1.4-1.4V4.2z" fill="var(--folder-color)"/><path d="M1.6 5.4h12.8v6.4a1.4 1.4 0 0 1-1.4 1.4H3a1.4 1.4 0 0 1-1.4-1.4V5.4z" fill="var(--folder-front)"/></svg>`;
+}
+
 async function buildSidebar() {
   const inner = document.getElementById('sidebar-inner');
   inner.innerHTML = '';
   buildFavoritesSection();
   buildRecentsSection();
   buildFrequentsSection();
-  const homeSection = makeSection('Inicio');
-  homeSection.id = 'home-section';
-  homeSection.appendChild(await createExpandableItem('Home', state.homeDirs.home, '🏠'));
-  inner.appendChild(homeSection);
+
+  // Unified macOS Finder "Ubicaciones" section (Home + iCloud + Trash)
+  const locSection = makeSection(state.lang === 'en' ? 'Locations' : 'Ubicaciones');
+  locSection.id = 'locations-section';
+  locSection.appendChild(await createExpandableItem(t('home'), state.homeDirs.home, '🏠'));
+
   if (state.icloudPath) {
-    const ic = makeSection('iCloud');
-    ic.id = 'icloud-section';
-    ic.appendChild(await createExpandableItem('iCloud Drive', state.icloudPath, '☁️'));
-    inner.appendChild(ic);
+    locSection.appendChild(await createExpandableItem('iCloud Drive', state.icloudPath, '☁️'));
   }
+
   const trashPath = state.homeDirs?.trash || (state.homeDirs?.home ? `${state.homeDirs.home}/.Trash` : null);
   if (trashPath) {
-    const trashSection = makeSection('Papelera');
-    trashSection.id = 'trash-section';
-    const trashItem = await createExpandableItem('Papelera', trashPath, '🗑️');
+    const trashItem = await createExpandableItem(t('trash'), trashPath, '🗑️', false);
     trashItem.addEventListener('dragover', (e) => {
       if (e.dataTransfer.types.includes('application/json')) {
         e.preventDefault(); e.stopPropagation();
@@ -547,9 +567,10 @@ async function buildSidebar() {
         await reloadCurrentDir();
       }
     });
-    trashSection.appendChild(trashItem);
-    inner.appendChild(trashSection);
+    locSection.appendChild(trashItem);
   }
+
+  inner.appendChild(locSection);
 }
 
 function makeSection(title) {
@@ -632,7 +653,7 @@ function createFavoriteItem(fav, idx) {
   const dh =document.createElement('span'); dh.className='drag-handle';
   dh.innerHTML=`<svg width="9" height="13" viewBox="0 0 9 13" fill="none"><circle cx="2.5" cy="2.5" r="1.1" fill="currentColor"/><circle cx="6.5" cy="2.5" r="1.1" fill="currentColor"/><circle cx="2.5" cy="6.5" r="1.1" fill="currentColor"/><circle cx="6.5" cy="6.5" r="1.1" fill="currentColor"/><circle cx="2.5" cy="10.5" r="1.1" fill="currentColor"/><circle cx="6.5" cy="10.5" r="1.1" fill="currentColor"/></svg>`;
   const ch=document.createElement('span'); ch.className='sidebar-chevron'; ch.innerHTML=chevronSVG();
-  const ic=document.createElement('span'); ic.className='sidebar-icon'; ic.textContent=fav.icon;
+  const ic=document.createElement('span'); ic.className='sidebar-icon'; ic.innerHTML=sidebarIconSVG(fav.icon);
   const lb=document.createElement('span'); lb.className='sidebar-label'; lb.textContent=fav.label;
   const row=document.createElement('div'); row.className='sidebar-item-row';
   row.appendChild(dot); row.appendChild(dh); row.appendChild(ch); row.appendChild(ic); row.appendChild(lb);
@@ -737,7 +758,9 @@ async function createExpandableItem(label, dirPath, icon, isDir=true) {
   const el=document.createElement('div'); el.className=`sidebar-item${hasCh?' has-children':''}`; el.dataset.path=dirPath;
   const sp=document.createElement('span'); sp.className='drag-handle drag-handle--hidden';
   const ch=document.createElement('span'); ch.className='sidebar-chevron'; ch.innerHTML=chevronSVG();
-  const ic=document.createElement('span'); ic.className='sidebar-icon'; ic.textContent=icon;
+  const ic=document.createElement('span'); ic.className='sidebar-icon';
+  if (isDir || icon === '🗑️' || icon === '🏠' || icon === '☁️') ic.innerHTML = sidebarIconSVG(icon);
+  else ic.textContent = icon;
   const txt=document.createElement('span'); txt.className='sidebar-label'; txt.textContent=label;
   const row=document.createElement('div'); row.className='sidebar-item-row';
   row.appendChild(sp);row.appendChild(ch);row.appendChild(ic);row.appendChild(txt);
@@ -1033,6 +1056,8 @@ function closeTab(tabId, e) {
 function showWelcomeScreen() {
   const listEl = document.getElementById('file-list');
   const bc = document.getElementById('breadcrumb');
+  const titleEl = document.getElementById('toolbar-folder-title');
+  if (titleEl) titleEl.textContent = 'FinderView';
   if (bc) bc.innerHTML = `<span class="bc-item bc-last" style="color:var(--t3);font-style:italic;">Sin pestaña activa</span>`;
   
   if (listEl) {
@@ -1142,17 +1167,23 @@ function switchTab(tabId) {
 }
 
 function renderTabs() {
+  const tabBar = document.getElementById('tab-bar');
   const tabList = document.getElementById('tab-list');
   if (!tabList) return;
   tabList.innerHTML = '';
+  if (tabBar) tabBar.classList.toggle('single-tab', tabs.length <= 1);
 
   tabs.forEach(tab => {
     const tabEl = document.createElement('div');
     tabEl.className = 'tab-item' + (tab.id === activeTabId ? ' active' : '');
     tabEl.draggable = true;
 
+    const iconSvg = tab.path.endsWith('.Trash')
+      ? sidebarIconSVG('🗑️')
+      : sidebarIconSVG('📁');
+
     tabEl.innerHTML = `
-      <span class="tab-icon">${tab.path === '/' ? '💽' : (tab.path.endsWith('.Trash') ? '🗑️' : '📁')}</span>
+      <span class="tab-icon">${iconSvg}</span>
       <span class="tab-title">${escapeHTML(tab.title)}</span>
       <button type="button" class="tab-close" title="Cerrar pestaña (⌘W)" draggable="false">✕</button>
     `;
@@ -1281,15 +1312,23 @@ async function navigateTo(dirPath, updateTab = true, pushHistory = true) {
 }
 
 function renderBreadcrumb(dirPath) {
+  const titleEl = document.getElementById('toolbar-folder-title');
+  if (titleEl && dirPath) {
+    const folderLabel = dirPath === '/'
+      ? 'Macintosh HD'
+      : (dirPath.endsWith('.Trash') ? t('trash') : (dirPath.split('/').filter(Boolean).pop() || 'Macintosh HD'));
+    titleEl.textContent = folderLabel;
+  }
+
   const bc=document.getElementById('breadcrumb');
-  if(!bc) return;
+  if(!bc || !dirPath) return;
   bc.innerHTML='';
   const parts=dirPath.split('/').filter(Boolean);
   const paths=parts.map((_,i)=>'/'+parts.slice(0,i+1).join('/'));
   
   const root=document.createElement('span');
   root.className='bc-item';
-  root.innerHTML=`<span style="font-size:12px;">💽</span> <span>Macintosh HD</span>`;
+  root.innerHTML=`<svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" style="opacity:.7"><rect x="2" y="3" width="12" height="10" rx="2"/><circle cx="11" cy="10" r="1" fill="currentColor"/></svg><span>Macintosh HD</span>`;
   root.title='/';
   root.addEventListener('click',()=>navigateTo('/'));
   bc.appendChild(root);
@@ -1301,12 +1340,11 @@ function renderBreadcrumb(dirPath) {
     bc.appendChild(sep);
 
     const isTrash = parts[i] === '.Trash';
-    const label = isTrash ? 'Papelera' : parts[i];
-    const icon = isTrash ? '🗑️' : '📁';
+    const label = isTrash ? t('trash') : parts[i];
 
     const el=document.createElement('span');
     el.className=`bc-item${i===paths.length-1?' bc-last':''}`;
-    el.innerHTML=`<span style="font-size:12px;">${icon}</span> <span>${escapeHTML(label)}</span>`;
+    el.textContent=label;
     el.title=p;
     if(i<paths.length-1) el.addEventListener('click',()=>navigateTo(p));
     bc.appendChild(el);
@@ -1440,6 +1478,8 @@ function renderTreeView(listEl) {
       } else {
         iconEl.textContent=fileIcon(entry.name,entry.isDir);
       }
+    } else if (entry.isDir) {
+      iconEl.innerHTML = macFolderSVG();
     } else {
       iconEl.textContent=fileIcon(entry.name,entry.isDir);
     }
@@ -3326,7 +3366,37 @@ window.api.delete = async (srcs) => {
   return res;
 };
 
-// Smart filters
+// Smart filters & quiet popover trigger
+const filterToggleBtn = document.getElementById('btn-filter-toggle');
+const filterPopover = document.getElementById('filter-popover');
+const filterActiveDot = document.getElementById('filter-active-dot');
+
+function closeFilterPopover() {
+  if (!filterPopover || filterPopover.classList.contains('hidden')) return;
+  filterPopover.classList.add('hidden');
+  filterToggleBtn?.setAttribute('aria-expanded', 'false');
+}
+
+filterToggleBtn?.addEventListener('click', (e) => {
+  e.preventDefault();
+  e.stopPropagation();
+  const isOpen = !filterPopover?.classList.contains('hidden');
+  if (isOpen) {
+    closeFilterPopover();
+  } else {
+    filterPopover?.classList.remove('hidden');
+    filterToggleBtn.setAttribute('aria-expanded', 'true');
+  }
+});
+
+document.addEventListener('click', (e) => {
+  if (!e.target.closest('#filter-menu-wrap')) closeFilterPopover();
+});
+
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') closeFilterPopover();
+});
+
 document.querySelectorAll('.smart-filter').forEach(btn => {
   btn.addEventListener('click', (e) => {
     e.preventDefault(); e.stopPropagation();
@@ -3339,6 +3409,10 @@ document.querySelectorAll('.smart-filter').forEach(btn => {
       document.querySelectorAll('.smart-filter').forEach(b => b.classList.remove('active'));
       btn.classList.add('active');
     }
+    const hasFilter = Boolean(state.smartFilter);
+    filterActiveDot?.classList.toggle('hidden', !hasFilter);
+    filterToggleBtn?.classList.toggle('active', hasFilter);
+    closeFilterPopover();
     rerenderTree();
   });
 });
