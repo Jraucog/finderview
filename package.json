@@ -1,14 +1,14 @@
 {
   "name": "finderview",
-  "version": "1.0.0",
-  "description": "Blazing-fast, modern macOS file manager built with Electron",
-  "main": "main.js",
+  "version": "2.0.0",
+  "description": "Blazing-fast, memory-efficient macOS file manager powered by Rust and Tauri v2",
   "license": "MIT",
   "keywords": [
     "macos",
     "file-manager",
     "finder",
-    "electron",
+    "rust",
+    "tauri",
     "productivity",
     "disk-management",
     "antigravity"
@@ -18,40 +18,15 @@
     "url": "https://github.com/Jraucog/finderview.git"
   },
   "scripts": {
-    "start": "electron .",
-    "build": "electron-builder --mac --dir",
-    "pack": "electron-builder --mac",
-    "test": "npm run test:security",
+    "tauri": "tauri",
+    "start": "tauri dev",
+    "dev": "tauri dev",
+    "build": "tauri build",
+    "test": "cargo test --manifest-path src-tauri/Cargo.toml && npm run test:security",
+    "test:rust": "cargo test --manifest-path src-tauri/Cargo.toml",
     "test:security": "node --test tests/security.test.js"
   },
-  "build": {
-    "appId": "com.joe.finderview",
-    "productName": "FinderView",
-    "mac": {
-      "category": "public.app-category.utilities",
-      "icon": "assets/icon.icns",
-      "target": [
-        {
-          "target": "dir",
-          "arch": [
-            "arm64",
-            "x64"
-          ]
-        }
-      ]
-    },
-    "directories": {
-      "output": "dist"
-    },
-    "files": [
-      "main.js",
-      "preload.js",
-      "renderer/**/*",
-      "assets/**/*"
-    ]
-  },
   "devDependencies": {
-    "electron": "^31.7.7",
-    "electron-builder": "^24.13.3"
+    "@tauri-apps/cli": "^2.10.0"
   }
 }

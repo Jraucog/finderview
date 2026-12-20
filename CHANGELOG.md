@@ -7,6 +7,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [2.0.0] - 2026-12-20
+
+### 🦀 Full Migration from Electron to Rust + Tauri v2
+
+#### ⚡ Performance & Memory Optimization
+- Replaced Electron (Chromium + Node.js) with a compiled **Rust + Tauri v2** backend and macOS native `WKWebView`.
+- Slashed app bundle size by **>90%** (~198 MB → ~10 MB) and drastically lowered idle RAM consumption.
+- Rewrote `fs_search`, `fs_smart_scan`, `fs_disk_breakdown`, and `fs_clean_ds_store` in multi-threaded Rust (`walkdir` + `rayon`) running asynchronously off the UI thread.
+- Added LTO, single codegen-unit, size optimization (`opt-level = "s"`), and symbol stripping in `Cargo.toml`.
+
+#### 🍎 Native macOS Integration
+- Native `asset://` media streaming protocol (`convertFileSrc`) for images, video, audio, and PDFs.
+- Native macOS `TitleBarStyle::Overlay` with `Sidebar` translucency (`windowEffects`), `data-tauri-drag-region`, native Trash (`trash` crate), native context menus (`tauri::menu::MenuBuilder`), and external OS file drag-and-drop.
+- Generated crisp macOS `.icns` and RGBA PNG application icons.
+
+#### 🛡️ Security & Testing
+- Zero `unsafe` blocks across the Rust backend; least-privilege Tauri v2 capabilities (`capabilities/default.json`).
+- Protected system path guards, path traversal sanitization, 200 KB bounded streaming reads, and MIME-allowlisted ID3v2 album art parser.
+- Added 16 Rust unit & integration tests (`cargo test`) alongside 13 security audit tests (`npm run test:security`).
+
+---
+
 ## [1.0.0] - 2026-08-29
 
 ### 🎉 Initial Release of FinderView

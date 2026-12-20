@@ -1,4 +1,4 @@
-name: Release & Build DMG
+name: Release & Build macOS DMG (Rust / Tauri v2)
 
 on:
   push:
@@ -11,11 +11,14 @@ permissions:
 
 jobs:
   build-macos:
-    name: Build macOS DMG (${{ matrix.arch }})
+    name: Build macOS (${{ matrix.target }})
     runs-on: macos-latest
     strategy:
+      fail-fast: false
       matrix:
-        arch: [arm64, x64]
+        include:
+          - target: aarch64-apple-darwin
+          - target: x86_64-apple-darwin
 
     steps:
       - name: Checkout Repository
@@ -25,46 +28,31 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 20
-          cache: 'npm'
 
-      - name: Install Dependencies
+      - name: Setup Rust Toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - name: Rust Cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - name: Install Tauri CLI
         run: npm install
 
-      - name: Run Security Tests
+      - name: Run Tests
         run: npm test
 
-      - name: Build & Package for macOS (${{ matrix.arch }})
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          npx electron-builder --mac --${{ matrix.arch }} -c.mac.target=dmg
-
-      - name: Upload Artifacts
-        uses: actions/upload-artifact@v4
-        with:
-          name: FinderView-macos-${{ matrix.arch }}
-          path: dist/*.dmg
-
-  create-release:
-    name: Create GitHub Release
-    needs: build-macos
-    runs-on: ubuntu-latest
-    if: startsWith(github.ref, 'refs/tags/')
-    steps:
-      - name: Checkout Repository
-        uses: actions/checkout@v4
-
-      - name: Download all DMG Artifacts
-        uses: actions/download-artifact@v4
-        with:
-          path: dist-release
-
-      - name: Draft Release
-        uses: softprops/action-gh-release@v2
-        with:
-          files: dist-release/**/*.dmg
-          generate_release_notes: true
-          draft: false
-          prerelease: false
+      - name: Build Tauri Bundle & Publish Release
+        uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          args: --target ${{ matrix.target }} --bundles dmg
+          tagName: v__VERSION__
+          releaseName: 'FinderView v__VERSION__'
+          releaseBody: 'See CHANGELOG.md for release highlights. Powered by Rust + Tauri v2.'
+          releaseDraft: false
+          prerelease: false

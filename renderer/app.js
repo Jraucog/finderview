@@ -179,6 +179,7 @@ function formatSize(b) { if(!b&&b!==0)return'—'; if(b<1024)return`${b} B`; if(
 function formatDate(iso) { if(!iso)return'—'; return new Date(iso).toLocaleDateString('es-CL',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'}); }
 function formatTime(s)  { if(isNaN(s))return'—'; return`${Math.floor(s/60)}:${Math.floor(s%60).toString().padStart(2,'0')}`; }
 function escapeHTML(s)  { return String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
+function mediaUrl(p)    { return window.api?.toMediaUrl ? window.api.toMediaUrl(p) : ('file://' + encodeURI(p).replace(/#/g, '%23')); }
 
 /* ── Persistence ─────────────────────────────────────────────────────────────── */
 function setTheme(t) { document.documentElement.dataset.theme = t; }
@@ -1433,9 +1434,9 @@ function renderTreeView(listEl) {
     const iconEl=document.createElement('span'); iconEl.className='file-icon';
     if(state.viewMode==='grid' && !entry.isDir) {
       if(isImage(entry.name)) {
-        iconEl.innerHTML = `<img src="file://${encodeURI(entry.fullPath).replace(/\#/g, '%23')}" loading="lazy" style="width:100%;height:100%;object-fit:cover;border-radius:4px;" onerror="this.parentElement.innerHTML='${fileIcon(entry.name,false)}'"/>`;
+        iconEl.innerHTML = `<img src="${escapeHTML(mediaUrl(entry.fullPath))}" loading="lazy" style="width:100%;height:100%;object-fit:cover;border-radius:4px;" onerror="this.parentElement.innerHTML='${fileIcon(entry.name,false)}'"/>`;
       } else if(isVideo(entry.name)) {
-        iconEl.innerHTML = `<video src="file://${encodeURI(entry.fullPath).replace(/\#/g, '%23')}#t=0.1" preload="metadata" muted playsinline style="width:100%;height:100%;object-fit:cover;border-radius:4px;" onerror="this.parentElement.innerHTML='${fileIcon(entry.name,false)}'"></video>`;
+        iconEl.innerHTML = `<video src="${escapeHTML(mediaUrl(entry.fullPath))}#t=0.1" preload="metadata" muted playsinline style="width:100%;height:100%;object-fit:cover;border-radius:4px;" onerror="this.parentElement.innerHTML='${fileIcon(entry.name,false)}'"></video>`;
       } else {
         iconEl.textContent=fileIcon(entry.name,entry.isDir);
       }
@@ -1902,7 +1903,7 @@ async function showAudioPreview(entry) {
 
   const audio = new Audio();
   audio.preload = 'metadata';
-  audio.src = 'file://' + encodeURI(entry.fullPath).replace(/\#/g, '%23');
+  audio.src = mediaUrl(entry.fullPath);
   _previewAudio = audio;
 
   const playIcon = `<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"/></svg>`;
@@ -2016,9 +2017,9 @@ async function showFilePreview(entry) {
   let thumbHTML=`<div class="prev-thumb"><span class="prev-emoji" id="prev-art-emoji">${fileIcon(entry.name,false)}</span></div>`;
   
   if (isImg) {
-    thumbHTML=`<div class="prev-thumb"><img src="file://${encodeURI(entry.fullPath).replace(/\#/g, '%23')}" alt="${escapeHTML(entry.name)}" loading="lazy" onerror="this.parentElement.innerHTML='<span class=prev-emoji>🖼️</span>'"/></div>`;
+    thumbHTML=`<div class="prev-thumb"><img src="${escapeHTML(mediaUrl(entry.fullPath))}" alt="${escapeHTML(entry.name)}" loading="lazy" onerror="this.parentElement.innerHTML='<span class=prev-emoji>🖼️</span>'"/></div>`;
   } else if (isVid) {
-    thumbHTML=`<div class="prev-thumb"><video src="file://${encodeURI(entry.fullPath).replace(/\#/g, '%23')}#t=0.1" preload="metadata" muted playsinline style="width:100%;height:100%;object-fit:cover;border-radius:6px;" onerror="this.parentElement.innerHTML='<span class=prev-emoji>🎬</span>'"></video></div>`;
+    thumbHTML=`<div class="prev-thumb"><video src="${escapeHTML(mediaUrl(entry.fullPath))}#t=0.1" preload="metadata" muted playsinline style="width:100%;height:100%;object-fit:cover;border-radius:6px;" onerror="this.parentElement.innerHTML='<span class=prev-emoji>🎬</span>'"></video></div>`;
   }
   
   inner.innerHTML=`${thumbHTML}
@@ -2229,24 +2230,7 @@ searchInput.addEventListener('input',()=>{
 searchInput.addEventListener('keydown', async (e) => {
   if (e.key === 'Enter') {
     const val = searchInput.value.trim();
-    if (val.startsWith('>')) {
-      e.preventDefault();
-      const cmd = val.slice(1).trim();
-      searchInput.value = 'Ejecutando...'; searchInput.disabled = true;
-      const res = await window.api.execCommand(cmd, state.currentPath);
-      searchInput.disabled = false; clearSearch();
-      qlFilename.textContent = `Terminal: ${cmd}`;
-      document.getElementById('ql-topbar-icon').textContent = '💻';
-      document.getElementById('ql-footer-info').textContent = 'Directorio: ' + state.currentPath;
-      qlBody.innerHTML = ''; qlBody.style.display = 'block'; qlOverlay.classList.remove('hidden');
-      const pre = document.createElement('pre');
-      pre.style.cssText = 'color: #4af626; background: #000; padding: 16px; margin: 0; width: 100%; height: 100%; overflow: auto; font-family: monospace; font-size: 13px; white-space: pre-wrap;';
-      if (res.error) pre.textContent = `Error: ${res.error}\n\n${res.stderr}`;
-      else pre.textContent = res.stdout || res.stderr || '(Comando finalizado sin salida)';
-      qlBody.appendChild(pre);
-    if (res && res.error) alert('Error: ' + res.error);
-      await reloadCurrentDir();
-    } else if (val.startsWith('/') || val.startsWith('~')) {
+    if (val.startsWith('/') || val.startsWith('~')) {
       e.preventDefault();
       let p = val;
       if (val.startsWith('~')) p = val.replace('~', state.homeDirs.home);
@@ -2282,9 +2266,9 @@ function openQuickLook(entry){
   else renderQlOther(entry);
 }
 function closeQuickLook(){if(qlOverlay.classList.contains('hidden'))return;if(_qlAudio){_qlAudio.pause();_qlAudio.src='';_qlAudio=null;}qlBody.innerHTML='';qlOverlay.classList.add('hidden');}
-function renderQlImage(e){const w=document.createElement('div');w.className='ql-img-wrap';const i=document.createElement('img');i.src='file://'+encodeURI(e.fullPath).replace(/\#/g, '%23');i.alt=e.name;i.onerror=()=>{w.innerHTML=`<div class="ql-other-wrap"><div class="ql-other-icon">🖼️</div><div class="ql-other-name">${escapeHTML(e.name)}</div></div>`;};w.appendChild(i);qlBody.appendChild(w);}
-function renderQlPDF(e){const em=document.createElement('embed');em.className='ql-pdf-embed';em.type='application/pdf';em.src='file://'+encodeURI(e.fullPath).replace(/\#/g, '%23');qlBody.style.display='block';qlBody.appendChild(em);}
-function renderQlVideo(e){const v=document.createElement('video');v.className='ql-video';v.controls=true;v.autoplay=true;v.src='file://'+encodeURI(e.fullPath).replace(/\#/g, '%23');v.onerror=()=>renderQlOther(e);qlBody.appendChild(v);}
+function renderQlImage(e){const w=document.createElement('div');w.className='ql-img-wrap';const i=document.createElement('img');i.src=mediaUrl(e.fullPath);i.alt=e.name;i.onerror=()=>{w.innerHTML=`<div class="ql-other-wrap"><div class="ql-other-icon">🖼️</div><div class="ql-other-name">${escapeHTML(e.name)}</div></div>`;};w.appendChild(i);qlBody.appendChild(w);}
+function renderQlPDF(e){const em=document.createElement('embed');em.className='ql-pdf-embed';em.type='application/pdf';em.src=mediaUrl(e.fullPath);qlBody.style.display='block';qlBody.appendChild(em);}
+function renderQlVideo(e){const v=document.createElement('video');v.className='ql-video';v.controls=true;v.autoplay=true;v.src=mediaUrl(e.fullPath);v.onerror=()=>renderQlOther(e);qlBody.appendChild(v);}
 async function renderQlAudio(e) {
   if (_previewAudio) { _previewAudio.pause(); }
   const w = document.createElement('div');
@@ -2354,7 +2338,7 @@ async function renderQlAudio(e) {
 
   const audio = document.createElement('audio');
   audio.preload = 'metadata';
-  audio.src = 'file://' + encodeURI(e.fullPath).replace(/\#/g, '%23');
+  audio.src = mediaUrl(e.fullPath);
   _qlAudio = audio;
 
   audio.addEventListener('loadedmetadata', () => { durEl.textContent = formatTime(audio.duration); });
@@ -2468,7 +2452,7 @@ function renderGalleryView(dirPath) {
     const thumb = document.createElement('div');
     thumb.className = 'gallery-thumb' + (entry.fullPath === activeEntry.fullPath ? ' active' : '');
     if (isImage(entry.name)) {
-      thumb.innerHTML = `<img src="file://${encodeURI(entry.fullPath)}" alt="" loading="lazy"/><span class="gt-name">${escapeHTML(entry.name)}</span>`;
+      thumb.innerHTML = `<img src="${escapeHTML(mediaUrl(entry.fullPath))}" alt="" loading="lazy"/><span class="gt-name">${escapeHTML(entry.name)}</span>`;
     } else {
       thumb.innerHTML = `<span class="gt-icon">${fileIcon(entry.name, entry.isDir)}</span><span class="gt-name">${escapeHTML(entry.name)}</span>`;
     }
@@ -2488,9 +2472,9 @@ function showGalleryHero(entry) {
   if (!heroPrev || !heroMeta) return;
 
   if (isImage(entry.name)) {
-    heroPrev.innerHTML = `<img src="file://${encodeURI(entry.fullPath)}" alt="${escapeHTML(entry.name)}"/>`;
+    heroPrev.innerHTML = `<img src="${escapeHTML(mediaUrl(entry.fullPath))}" alt="${escapeHTML(entry.name)}"/>`;
   } else if (isVideo(entry.name)) {
-    heroPrev.innerHTML = `<video src="file://${encodeURI(entry.fullPath)}" controls autoplay style="max-height:100%;max-width:100%;"></video>`;
+    heroPrev.innerHTML = `<video src="${escapeHTML(mediaUrl(entry.fullPath))}" controls autoplay style="max-height:100%;max-width:100%;"></video>`;
   } else if (isAudio(entry.name)) {
     heroPrev.innerHTML = `<div style="text-align:center;"><div style="font-size:64px;margin-bottom:12px;">🎵</div><button class="audio-play-main" id="gh-play-btn" style="width:48px;height:48px;border-radius:50%;background:var(--accent);color:#fff;border:none;cursor:pointer;font-size:20px;">▶</button></div>`;
     heroPrev.querySelector('#gh-play-btn')?.addEventListener('click', () => playTrackGlobally(entry));
@@ -2645,7 +2629,7 @@ function playTrackGlobally(entry) {
     globalAudio.addEventListener('ended', () => playAdjacentTrack(1));
   }
 
-  globalAudio.src = 'file://' + encodeURI(entry.fullPath);
+  globalAudio.src = mediaUrl(entry.fullPath);
   globalAudio.play().then(() => {
     if (playBtn) playBtn.textContent = '⏸';
   }).catch(() => {});
@@ -3538,6 +3522,48 @@ async function init() {
   // Listen for new-window navigate-to messages
   window.api.onNavigateTo && window.api.onNavigateTo((path) => {
     navigateTo(path);
+  });
+
+  // Listen for native external OS file drag-and-drop (Tauri WKWebView)
+  window.api.onNativeFileDrop && window.api.onNativeFileDrop(async (paths, position) => {
+    if (!paths || !paths.length) return;
+    let targetEl = null;
+    if (position && typeof position.x === 'number' && typeof position.y === 'number') {
+      const dpr = window.devicePixelRatio || 1;
+      targetEl = document.elementFromPoint(position.x / dpr, position.y / dpr)
+        || document.elementFromPoint(position.x, position.y);
+    }
+
+    if (targetEl?.closest('#drop-stack')) {
+      paths.forEach(p => dropStackPaths.add(p));
+      updateDropStack();
+      return;
+    }
+
+    const sidebarEl = targetEl?.closest('.sidebar-item[data-path]');
+    if (sidebarEl) {
+      const dest = sidebarEl.dataset.path;
+      if (dest && dest.endsWith('.Trash')) {
+        await window.api.trashItem(paths);
+        await reloadCurrentDir();
+        return;
+      }
+      if (dest) {
+        const res = await window.api.copy(paths, dest);
+        if (res && res.error) alert('Error: ' + res.error);
+        await reloadCurrentDir();
+        return;
+      }
+    }
+
+    if (state.currentPath && !state.currentPath.endsWith('.Trash')) {
+      const valid = paths.filter(p => window.api.dirname(p) !== state.currentPath && p !== state.currentPath);
+      if (valid.length) {
+        const res = await window.api.copy(valid, state.currentPath);
+        if (res && res.error) alert('Error: ' + res.error);
+        await reloadCurrentDir();
+      }
+    }
   });
 }
 

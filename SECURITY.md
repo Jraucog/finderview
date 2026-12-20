@@ -6,7 +6,8 @@ The **FinderView** team takes application security and local system integrity se
 
 | Version | Supported          |
 | ------- | ------------------ |
-| 1.0.x   | :white_check_mark: |
+| 2.0.x (Rust + Tauri v2) | :white_check_mark: |
+| 1.0.x (Electron legacy) | :x: |
 
 ## Reporting a Vulnerability
 
@@ -17,8 +18,10 @@ Instead, please report the vulnerability privately:
 2. Or contact the maintainers directly with details, steps to reproduce, and potential impact.
 
 ### Security Architecture Principles
-FinderView enforces:
-- `contextIsolation: true` and `nodeIntegration: false` across all browser windows.
-- Strict Content Security Policy (`CSP`).
-- Safe parameterization of child process invocations (`spawn` with fixed argument vectors) to prevent command injection.
-- Automated security regression test suite on every commit (`npm test`).
+FinderView v2.0 enforces:
+- Memory-safe **Rust** backend with **zero `unsafe` blocks**.
+- Least-privilege **Tauri v2 capabilities** (`src-tauri/capabilities/default.json`) with no arbitrary shell permissions.
+- Strict Content Security Policy (`CSP`) and safe `asset://` local media protocol.
+- Protected system path guards and path traversal sanitization (`src-tauri/src/security.rs`).
+- Parameterized process execution (`std::process::Command::args`) preventing command injection.
+- Automated Rust + Security audit test suite on every commit (`npm test`).

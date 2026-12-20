@@ -1,0 +1,150 @@
+pub mod fs_ops;
+pub mod id3;
+pub mod macos;
+pub mod scanner;
+pub mod security;
+
+use std::sync::atomic::{AtomicU64, Ordering};
+use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
+use tauri_plugin_clipboard_manager::ClipboardExt;
+use tauri_plugin_dialog::DialogExt;
+
+static WINDOW_COUNTER: AtomicU64 = AtomicU64::new(1);
+
+#[tauri::command]
+async fn open_folder_dialog(app: AppHandle) -> Result<Option<String>, String> {
+    let (tx, rx) = std::sync::mpsc::channel();
+    app.dialog()
+        .file()
+        .set_title("Agregar carpeta a Favoritos")
+        .pick_folder(move |folder| {
+            let _ = tx.send(folder.map(|f| f.to_string()));
+        });
+
+    tauri::async_runtime::spawn_blocking(move || rx.recv().unwrap_or(None))
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn clipboard_write(app: AppHandle, text: String) -> Result<bool, String> {
+    app.clipboard()
+        .write_text(text)
+        .map_err(|e| e.to_string())?;
+    Ok(true)
+}
+
+#[tauri::command]
+fn new_window(app: AppHandle, start_path: Option<String>) -> Result<(), String> {
+    let id = WINDOW_COUNTER.fetch_add(1, Ordering::Relaxed);
+    let label = format!("win-{id}");
+
+    let url = match start_path {
+        Some(ref p) if !p.is_empty() => {
+            let encoded = encode_uri_component(p);
+            WebviewUrl::App(format!("index.html?startPath={encoded}").into())
+        }
+        _ => WebviewUrl::App("index.html".into()),
+    };
+
+    #[allow(unused_mut)]
+    let mut builder = WebviewWindowBuilder::new(&app, label, url)
+        .title("FinderView")
+        .inner_size(1200.0, 720.0)
+        .min_inner_size(800.0, 500.0);
+
+    #[cfg(target_os = "macos")]
+    {
+        use tauri::window::{Effect, EffectState, EffectsBuilder};
+        use tauri::TitleBarStyle;
+        builder = builder
+            .title_bar_style(TitleBarStyle::Overlay)
+            .hidden_title(true)
+            .transparent(true)
+            .effects(
+                EffectsBuilder::new()
+                    .effect(Effect::Sidebar)
+                    .state(EffectState::Active)
+                    .build(),
+            );
+    }
+
+    builder.build().map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+#[tauri::command]
+fn close_window(window: WebviewWindow) -> Result<(), String> {
+    window.close().map_err(|e| e.to_string())
+}
+
+fn encode_uri_component(input: &str) -> String {
+    let mut out = String::with_capacity(input.len() * 2);
+    for byte in input.as_bytes() {
+        match *byte {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                out.push(*byte as char);
+            }
+            b => {
+                out.push_str(&format!("%{b:02X}"));
+            }
+        }
+    }
+    out
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_clipboard_manager::init())
+        .on_menu_event(|app, event| {
+            let id = event.id().as_ref();
+            if let Some(action) = id.strip_prefix("ctx:") {
+                // Emit context-menu-action to the focused window (fallback to all windows)
+                let target = app
+                    .webview_windows()
+                    .into_values()
+                    .find(|w| w.is_focused().unwrap_or(false));
+                if let Some(win) = target {
+                    let _ = win.emit("context-menu-action", action);
+                } else {
+                    let _ = app.emit("context-menu-action", action);
+                }
+            }
+        })
+        .invoke_handler(tauri::generate_handler![
+            fs_ops::fs_readdir,
+            fs_ops::fs_subdirs,
+            fs_ops::fs_stat,
+            fs_ops::fs_read_text,
+            fs_ops::fs_write_file,
+            fs_ops::fs_rename,
+            fs_ops::fs_copy,
+            fs_ops::fs_move,
+            fs_ops::fs_create_file,
+            fs_ops::fs_create_folder,
+            fs_ops::fs_delete,
+            fs_ops::fs_get_home_dirs,
+            fs_ops::fs_get_icloud_path,
+            scanner::fs_search,
+            scanner::fs_smart_scan,
+            scanner::fs_clean_ds_store,
+            scanner::fs_disk_breakdown,
+            macos::fs_get_album_art,
+            macos::fs_trash_item,
+            macos::fs_open_trash,
+            macos::fs_empty_trash,
+            macos::fs_open_file,
+            macos::fs_open_terminal,
+            macos::fs_open_editor,
+            macos::fs_compress_zip,
+            macos::show_context_menu,
+            open_folder_dialog,
+            clipboard_write,
+            new_window,
+            close_window,
+        ])
+        .run(tauri::generate_context!())
+        .expect("error while running FinderView Tauri application");
+}

@@ -2,11 +2,12 @@
 
 <div align="center">
 
-![FinderView Banner](assets/icon.icns)
+<img src="assets/icon.png" alt="FinderView Icon" width="128" />
 
-**Un administrador de archivos para macOS moderno, ultrarrápido y potente, construido con Electron, integraciones nativas de macOS y flujos de trabajo avanzados.**
+**Un administrador de archivos para macOS ultrarrápido y ultraligero impulsado por Rust y Tauri v2, con integraciones nativas de macOS y flujos de trabajo avanzados.**
 
 [![License: MIT](https://img.shields.io/badge/Licencia-MIT-blue.svg)](LICENSE)
+[![Built with Rust](https://img.shields.io/badge/Hecho%20en-Rust%20%2B%20Tauri%20v2-orange.svg)](#)
 [![Platform](https://img.shields.io/badge/Plataforma-macOS%20(Apple%20Silicon%20%26%20Intel)-black.svg)](#)
 [![CI](https://github.com/Jraucog/finderview/actions/workflows/ci.yml/badge.svg)](https://github.com/Jraucog/finderview/actions)
 [![Security Audit](https://img.shields.io/badge/Auditor%C3%ADa%20de%20Seguridad-100%25%20Aprobada-brightgreen.svg)](#-seguridad-y-fortalecimiento)
@@ -119,8 +120,8 @@
 
 ### Requisitos Previos
 - macOS 11.0 (Big Sur) o superior (Apple Silicon `arm64` o Intel `x64`)
-- [Node.js](https://nodejs.org/) (v18 o superior)
-- npm (v9 o superior)
+- [Rust Toolchain](https://rustup.rs/) (`rustc` 1.77+ y `cargo`)
+- [Node.js](https://nodejs.org/) (v18+) para `@tauri-apps/cli` y suite de tests
 
 ### 1. Clonar el repositorio
 ```bash
@@ -128,7 +129,7 @@ git clone https://github.com/Jraucog/finderview.git
 cd finderview
 ```
 
-### 2. Instalar dependencias
+### 2. Instalar Tauri CLI
 ```bash
 npm install
 ```
@@ -140,7 +141,7 @@ npm start
 
 ### 4. Compilar aplicación nativa de macOS (.app)
 ```bash
-# Compila FinderView.app en dist/mac/
+# Compila FinderView.app nativo optimizado en src-tauri/target/release/bundle/macos/
 npm run build
 ```
 
@@ -148,16 +149,14 @@ npm run build
 
 ## 🛡️ Seguridad y Fortalecimiento
 
-FinderView está diseñado siguiendo estrictamente las mejores prácticas de seguridad de Electron:
+FinderView v2.0 está construido en **Rust con seguridad de memoria** y **capacidades de mínimo privilegio de Tauri v2**:
 
-- ✅ **Aislamiento de Contexto**: `contextIsolation: true` activado obligatoriamente.
-- ✅ **Node Integration Desactivado**: `nodeIntegration: false` en todos los renderers.
-- ✅ **Content Security Policy (CSP)**: Política estricta que bloquea scripts remotos no autorizados e inyecciones `eval`.
-- ✅ **Inmunidad a Inyección de Comandos**: Todos los subprocesos (`child_process.spawn`) utilizan vectores de argumentos en arrays fijos.
-- ✅ **Restricción de Navegación**: Bloqueo estricto contra redirecciones imprevistas (`will-navigate` y `setWindowOpenHandler`).
-- ✅ **Suite de Pruebas Automatizadas**: 10 tests de seguridad ejecutables con `npm test`.
-
-Para ejecutar las pruebas de seguridad:
+- ✅ **Cero código `unsafe` en Rust**: Todo el backend nativo garantiza seguridad de memoria en tiempo de compilación.
+- ✅ **Permisos de Mínimo Privilegio**: Capacidades explícitas en `src-tauri/capabilities/default.json` sin ejecución arbitraria de shell.
+- ✅ **Content Security Policy (CSP) Estricta**: Bloquea scripts remotos no autorizados e inyecciones `eval`, sirviendo medios locales con `asset://`.
+- ✅ **Protección de Rutas Críticas y Path Traversal**: Bloquea modificaciones/eliminaciones sobre `/`, `/System`, `/Library`, `/Applications`, `/usr`, `/etc` y `$HOME`, sanitizando nombres contra `..`.
+- ✅ **Inmunidad a Inyección de Comandos**: Todos los lanzadores nativos (`open`, `ditto`, `osascript`) usan vectores fijos de argumentos (`Command::args`).
+- ✅ **Pruebas Automatizadas en Rust + Seguridad**: Ejecuta los 29 tests con:
 ```bash
 npm test
 ```
@@ -168,16 +167,26 @@ npm test
 
 ```
 finderview/
-├── main.js              # Proceso principal de Electron y manejadores IPC seguros
-├── preload.js           # Puente ContextBridge seguro
-├── package.json         # Scripts, metadatos y configuración de compilación
-├── assets/              # Íconos y recursos estáticos
+├── src-tauri/
+│   ├── Cargo.toml             # Crate Rust y perfil release optimizado (LTO + strip)
+│   ├── tauri.conf.json        # Ventana macOS, vibrancy, CSP y bundle de Tauri v2
+│   ├── capabilities/          # Permisos de mínimo privilegio Tauri v2
+│   ├── icons/                 # Íconos macOS .icns y PNG RGBA
+│   └── src/
+│       ├── main.rs / lib.rs   # Punto de entrada Tauri v2 y gestión de ventanas
+│       ├── fs_ops.rs          # Operaciones de archivos asíncronas + lectura acotada 200 KB
+│       ├── scanner.rs         # Motor de escaneo y análisis de disco paralelo con Rayon
+│       ├── security.rs        # Protección de rutas críticas y sanitización traversal
+│       ├── id3.rs             # Parser ID3v2 APIC seguro sin pánicos
+│       └── macos.rs           # Papelera nativa macOS, menús contextuales y ditto
+├── renderer/
+│   ├── tauri-bridge.js        # Adaptador window.api sobre IPC de Tauri v2 y asset://
+│   ├── index.html             # Estructura visual de la interfaz
+│   ├── styles.css             # Sistema de diseño, 7 temas y animaciones
+│   └── app.js                 # Árbol en acordeón, doble panel, Drop Stack, pestañas y audio
 ├── tests/
-│   └── security.test.js # Suite de pruebas de seguridad y regresión
-└── renderer/
-    ├── index.html       # Estructura visual de la interfaz
-    ├── styles.css       # Sistema de diseño, temas y animaciones
-    └── app.js           # Estado, árbol en acordeón, i18n, pestañas y audio
+│   └── security.test.js       # Suite automatizada de auditoría de seguridad
+└── package.json               # Scripts y @tauri-apps/cli
 ```
 
 ---
@@ -189,5 +198,5 @@ Este proyecto está bajo la Licencia [MIT](LICENSE).
 ---
 
 <div align="center">
-  <sub>✦ Desarrollado con Antigravity</sub>
+  <sub>✦ Desarrollado con Antigravity y Rust 🦀</sub>
 </div>

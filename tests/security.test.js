@@ -3,31 +3,51 @@ const fs = require('fs');
 const path = require('path');
 const { test, describe } = require('node:test');
 
-describe('FinderView Security Audit Test Suite', () => {
+const ROOT = path.join(__dirname, '..');
+const RUST_SRC_DIR = path.join(ROOT, 'src-tauri', 'src');
 
-  describe('1. Electron Architecture & Isolation Verification', () => {
-    test('main.js must enforce contextIsolation: true and nodeIntegration: false', () => {
-      const mainContent = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf-8');
-      assert.match(mainContent, /contextIsolation:\s*true/, 'contextIsolation must be explicitly enabled');
-      assert.match(mainContent, /nodeIntegration:\s*false/, 'nodeIntegration must be explicitly disabled');
+function readAllRustSources() {
+  const files = fs.readdirSync(RUST_SRC_DIR).filter(f => f.endsWith('.rs'));
+  return files.map(f => ({
+    name: f,
+    content: fs.readFileSync(path.join(RUST_SRC_DIR, f), 'utf-8'),
+  }));
+}
+
+describe('FinderView Rust + Tauri v2 Security Audit Test Suite', () => {
+
+  describe('1. Tauri v2 Security Architecture & Least-Privilege Capabilities', () => {
+    test('tauri.conf.json must enforce strict CSP and valid assetProtocol config', () => {
+      const conf = JSON.parse(
+        fs.readFileSync(path.join(ROOT, 'src-tauri', 'tauri.conf.json'), 'utf-8')
+      );
+      const csp = conf?.app?.security?.csp || '';
+      assert.match(csp, /default-src\s+'self'/, 'CSP must declare default-src self');
+      assert.match(csp, /script-src\s+'self'/, 'CSP must restrict script-src strictly to self');
+      assert.doesNotMatch(csp, /unsafe-eval/, 'CSP must never allow unsafe-eval');
+      assert.strictEqual(conf?.app?.security?.assetProtocol?.enable, true, 'assetProtocol must be enabled for local media');
     });
 
-    test('main.js must restrict unexpected navigation (will-navigate & setWindowOpenHandler)', () => {
-      const mainContent = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf-8');
-      assert.match(mainContent, /setWindowOpenHandler/, 'setWindowOpenHandler must be implemented');
-      assert.match(mainContent, /will-navigate/, 'will-navigate must restrict non-local URLs');
+    test('capabilities/default.json must follow least-privilege permissions (no shell execution)', () => {
+      const cap = JSON.parse(
+        fs.readFileSync(path.join(ROOT, 'src-tauri', 'capabilities', 'default.json'), 'utf-8')
+      );
+      const perms = Array.isArray(cap.permissions) ? cap.permissions : [];
+      assert(!perms.some(p => String(p).includes('shell:allow-execute')), 'Raw shell execution permission must never be granted');
+      assert(perms.includes('core:default'), 'core:default permission must be present');
     });
 
-    test('preload.js must safely bridge APIs without exposing raw ipcRenderer or require', () => {
-      const preloadContent = fs.readFileSync(path.join(__dirname, '..', 'preload.js'), 'utf-8');
-      assert.match(preloadContent, /contextBridge\.exposeInMainWorld/, 'Preload must use contextBridge');
-      assert.doesNotMatch(preloadContent, /exposeInMainWorld\([^,]+,\s*ipcRenderer\)/, 'Raw ipcRenderer must never be exposed');
+    test('renderer/tauri-bridge.js must expose controlled window.api without eval or raw shell', () => {
+      const bridge = fs.readFileSync(path.join(ROOT, 'renderer', 'tauri-bridge.js'), 'utf-8');
+      assert.match(bridge, /window\.api\s*=/, 'Bridge must expose window.api');
+      assert.doesNotMatch(bridge, /\beval\s*\(/, 'Bridge must never use eval()');
+      assert.doesNotMatch(bridge, /execCommand/, 'Bridge must not expose arbitrary shell execution');
     });
   });
 
-  describe('2. Content Security Policy (CSP) Verification', () => {
+  describe('2. Content Security Policy (CSP) Verification in HTML', () => {
     test('index.html must include strict Content-Security-Policy meta tag', () => {
-      const htmlContent = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'index.html'), 'utf-8');
+      const htmlContent = fs.readFileSync(path.join(ROOT, 'renderer', 'index.html'), 'utf-8');
       assert.match(htmlContent, /http-equiv="Content-Security-Policy"/i, 'CSP meta tag must be present');
       assert.match(htmlContent, /default-src\s+'self'/, 'CSP must declare default-src self');
       assert.match(htmlContent, /script-src\s+'self'/, 'CSP must declare script-src self');
@@ -67,35 +87,40 @@ describe('FinderView Security Audit Test Suite', () => {
     });
   });
 
-  describe('4. Command Execution Safety (Child Process Parameterization)', () => {
-    test('main.js child_process spawns must use array argument vectors, not shell strings', () => {
-      const mainContent = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf-8');
-      assert.doesNotMatch(mainContent, /exec\(/, 'Raw exec() should not be used for user inputs');
-      assert.match(mainContent, /spawn\('open',\s*\[/, 'Terminal and Editor launchers must pass array arguments');
-      assert.match(mainContent, /spawn\('ditto',\s*\[/, 'ditto compressor must pass array arguments');
+  describe('4. Rust Memory Safety & Command Injection Immunity', () => {
+    test('Rust backend must contain zero unsafe blocks', () => {
+      for (const { name, content } of readAllRustSources()) {
+        assert.doesNotMatch(content, /\bunsafe\s*\{/, `${name} must not use unsafe blocks`);
+      }
+    });
+
+    test('Rust process spawns must never invoke a shell (sh -c / bash -c)', () => {
+      for (const { name, content } of readAllRustSources()) {
+        assert.doesNotMatch(content, /Command::new\(\s*"(sh|bash|zsh)"\s*\)/, `${name} must never spawn a raw shell`);
+      }
+      const macosRs = fs.readFileSync(path.join(RUST_SRC_DIR, 'macos.rs'), 'utf-8');
+      assert.match(macosRs, /Command::new\("open"\)/, 'open launcher must use parameterized Command::new("open")');
+      assert.match(macosRs, /Command::new\("ditto"\)/, 'ditto compressor must use parameterized Command::new("ditto")');
     });
   });
 
-  describe('5. File Reading Buffer Overflow Defense', () => {
-    test('readText in main.js must enforce file slice bounds for UI stability', () => {
-      const mainContent = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf-8');
-      assert.match(mainContent, /slice\(0,\s*200000\)/, 'readText must bound memory allocation in renderer');
+  describe('5. File Reading Memory Bound & System Path Protection', () => {
+    test('fs_ops.rs must enforce 200 KB bounded streaming reads', () => {
+      const fsOps = fs.readFileSync(path.join(RUST_SRC_DIR, 'fs_ops.rs'), 'utf-8');
+      assert.match(fsOps, /MAX_TEXT_READ_BYTES:\s*u64\s*=\s*200_000/, 'read_text must enforce 200 KB bound');
+      assert.match(fsOps, /\.take\(MAX_TEXT_READ_BYTES\)/, 'read_text must stream with Read::take()');
     });
-  });
 
-  describe('6. Critical System Path & Traversal Protection', () => {
-    test('main.js must declare isProtectedSystemPath to guard root and system directories', () => {
-      const mainContent = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf-8');
-      assert.match(mainContent, /isProtectedSystemPath/, 'Path protection helper must exist');
-      assert.match(mainContent, /path\.basename\(newName\)/, 'Rename must sanitize path traversal');
+    test('security.rs must enforce protected system path and path traversal guards', () => {
+      const sec = fs.readFileSync(path.join(RUST_SRC_DIR, 'security.rs'), 'utf-8');
+      assert.match(sec, /pub fn is_protected_system_path/, 'Protected system path guard must exist');
+      assert.match(sec, /pub fn sanitize_filename/, 'Filename traversal sanitizer must exist');
     });
-  });
 
-  describe('7. ID3v2 Parser Bounds & Memory Safety', () => {
-    test('ID3 parser must enforce buffer boundary and frame size checks', () => {
-      const mainContent = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf-8');
-      assert.match(mainContent, /frameSize\s*<=\s*0/, 'Parser must break on zero or negative frame size');
-      assert.match(mainContent, /tagsBuf\.subarray/, 'Parser must safely slice image buffer');
+    test('id3.rs must enforce bounded reads and MIME type allowlist', () => {
+      const id3 = fs.readFileSync(path.join(RUST_SRC_DIR, 'id3.rs'), 'utf-8');
+      assert.match(id3, /MAX_TAG_READ_BYTES/, 'ID3 parser must cap read size');
+      assert.match(id3, /sanitize_mime_type/, 'ID3 parser must allowlist image MIME types');
     });
   });
 

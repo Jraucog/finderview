@@ -7,30 +7,42 @@ on:
     branches: [ main ]
 
 jobs:
-  test:
-    name: Security & Syntax Tests (Node ${{ matrix.node-version }})
-    runs-on: ubuntu-latest
-    strategy:
-      matrix:
-        node-version: [18.x, 20.x, 22.x]
+  rust-and-security:
+    name: Rust Clippy, Tests & Security Audit (macOS)
+    runs-on: macos-latest
 
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v4
 
-      - name: Setup Node.js ${{ matrix.node-version }}
+      - name: Setup Rust Toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+
+      - name: Rust Cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: ${{ matrix.node-version }}
+          node-version: 20
 
-      - name: Install Dependencies
-        run: npm install
+      - name: Check Rust Formatting
+        run: cargo fmt --manifest-path src-tauri/Cargo.toml --check
 
-      - name: Check JavaScript Syntax
+      - name: Run Clippy Linter
+        run: cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
+
+      - name: Run Rust Unit & Integration Tests
+        run: cargo test --manifest-path src-tauri/Cargo.toml
+
+      - name: Check Frontend JavaScript Syntax
         run: |
-          node -c main.js
-          node -c preload.js
+          node -c renderer/tauri-bridge.js
           node -c renderer/app.js
 
-      - name: Run Automated Security Test Suite
-        run: npm test
+      - name: Run Security Audit Test Suite
+        run: npm run test:security

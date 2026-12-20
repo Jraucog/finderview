@@ -16,6 +16,7 @@ Please provide a summary of the changes made and the motivation behind them.
 
 ## 🧪 Testing Checklist
 
-- [ ] JavaScript syntax validated (`node -c main.js && node -c preload.js && node -c renderer/app.js`)
-- [ ] Automated security test suite passed (`npm test`)
-- [ ] Tested locally on macOS
+- [ ] Rust formatting & Clippy clean (`cargo fmt --check && cargo clippy --all-targets -- -D warnings`)
+- [ ] Frontend syntax validated (`node -c renderer/tauri-bridge.js && node -c renderer/app.js`)
+- [ ] Full Rust + Security test suite passed (`npm test`)
+- [ ] Tested locally on macOS (`npm start` / `npm run build`)
