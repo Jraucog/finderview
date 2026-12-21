@@ -1,10 +1,11 @@
 use crate::fs_ops::SuccessResult;
 use notify::{Config, Event, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
 use serde::Serialize;
+use std::collections::HashMap;
 use std::path::Path;
 use std::sync::{mpsc, Mutex};
 use std::time::Duration;
-use tauri::{AppHandle, Emitter, State};
+use tauri::{Emitter, State, WebviewWindow};
 
 const DEBOUNCE_DURATION: Duration = Duration::from_millis(250);
 
@@ -19,7 +20,7 @@ pub struct WatcherState {
     dir_path: String,
 }
 
-pub type WatcherHandle = Mutex<Option<WatcherState>>;
+pub type WatcherHandle = Mutex<HashMap<String, WatcherState>>;
 
 pub(crate) fn is_relevant_event(kind: &EventKind) -> bool {
     !matches!(kind, EventKind::Access(_))
@@ -43,29 +44,30 @@ where
 
 #[tauri::command]
 pub fn fs_watch_dir(
-    app: AppHandle,
+    window: WebviewWindow,
     state: State<'_, WatcherHandle>,
     dir_path: String,
 ) -> Result<SuccessResult, String> {
+    let label = window.label().to_string();
     let mut guard = state
         .lock()
         .map_err(|_| "Watcher state lock poisoned".to_string())?;
 
     if dir_path.trim().is_empty() {
-        *guard = None;
+        guard.remove(&label);
         return Ok(SuccessResult { success: true });
     }
 
     if guard
-        .as_ref()
+        .get(&label)
         .is_some_and(|existing| existing.dir_path == dir_path)
     {
         return Ok(SuccessResult { success: true });
     }
 
-    // Drop previous watcher before creating the new one so FSEvents stream
-    // closes and the previous debounce thread exits cleanly.
-    *guard = None;
+    // Drop previous watcher for this window before creating the new one so
+    // FSEvents stream closes and the previous debounce thread exits cleanly.
+    guard.remove(&label);
 
     let path = Path::new(&dir_path);
     if !path.is_dir() {
@@ -95,7 +97,7 @@ pub fn fs_watch_dir(
     let watched_dir = dir_path.clone();
     std::thread::spawn(move || {
         run_debounce_loop(rx, DEBOUNCE_DURATION, || {
-            let _ = app.emit(
+            let _ = window.emit(
                 "fs-changed",
                 FsChangedPayload {
                     dir_path: watched_dir.clone(),
@@ -104,10 +106,13 @@ pub fn fs_watch_dir(
         });
     });
 
-    *guard = Some(WatcherState {
-        _watcher: watcher,
-        dir_path,
-    });
+    guard.insert(
+        label,
+        WatcherState {
+            _watcher: watcher,
+            dir_path,
+        },
+    );
 
     Ok(SuccessResult { success: true })
 }

@@ -192,10 +192,7 @@ pub fn rename_sync(old_path: &str, new_name: &str) -> Result<RenameResult, Strin
         .ok_or_else(|| "Ruta padre inválida.".to_string())?;
     let new_path = parent.join(&safe_name);
     if path_exists_or_symlink(&new_path) && !same_path(old, &new_path) {
-        return Err(format!(
-            "Ya existe un elemento llamado '{}'.",
-            safe_name
-        ));
+        return Err(format!("Ya existe un elemento llamado '{}'.", safe_name));
     }
     fs::rename(old, &new_path).map_err(|e| e.to_string())?;
     Ok(RenameResult {
@@ -347,6 +344,22 @@ pub fn check_conflicts_sync(
 
 fn copy_recursive(src: &Path, dst: &Path) -> Result<(), String> {
     let meta = fs::symlink_metadata(src).map_err(|e| e.to_string())?;
+    if meta.file_type().is_symlink() {
+        let target = fs::read_link(src).map_err(|e| e.to_string())?;
+        if path_exists_or_symlink(dst) {
+            remove_existing_target(dst)?;
+        }
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(&target, dst).map_err(|e| e.to_string())?;
+        }
+        #[cfg(not(unix))]
+        {
+            let _ = target;
+            return Err("Symlinks are not supported on this platform.".to_string());
+        }
+        return Ok(());
+    }
     if meta.is_dir() {
         // Prevent copying a directory into itself
         if is_dir_self_nested(src, dst) {
@@ -449,10 +462,11 @@ pub fn move_sync(
             // Cross-device link (EXDEV = 18 on macOS/Linux): fallback to copy + remove
             if err.raw_os_error() == Some(18) {
                 copy_recursive(src_path, &dest_path)?;
-                if src_path.is_dir() {
-                    fs::remove_dir_all(src_path).map_err(|e| e.to_string())?;
-                } else {
+                let meta = fs::symlink_metadata(src_path).map_err(|e| e.to_string())?;
+                if meta.file_type().is_symlink() || !meta.is_dir() {
                     fs::remove_file(src_path).map_err(|e| e.to_string())?;
+                } else {
+                    fs::remove_dir_all(src_path).map_err(|e| e.to_string())?;
                 }
             } else {
                 return Err(err.to_string());
@@ -540,10 +554,16 @@ pub fn delete_sync(target_paths: &[String]) -> Result<SuccessResult, String> {
             );
         }
         let path = Path::new(p);
-        if path.is_dir() {
-            fs::remove_dir_all(path).map_err(|e| e.to_string())?;
-        } else if path.exists() || path.symlink_metadata().is_ok() {
-            fs::remove_file(path).map_err(|e| e.to_string())?;
+        match fs::symlink_metadata(path) {
+            Ok(meta) => {
+                if meta.file_type().is_symlink() || !meta.is_dir() {
+                    fs::remove_file(path).map_err(|e| e.to_string())?;
+                } else {
+                    fs::remove_dir_all(path).map_err(|e| e.to_string())?;
+                }
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => return Err(e.to_string()),
         }
     }
     Ok(SuccessResult { success: true })
@@ -958,5 +978,64 @@ mod tests {
         // Protected system paths must be rejected
         assert!(duplicate_sync(&["/System".to_string()]).is_err());
         assert!(duplicate_sync(&["/".to_string()]).is_err());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn copy_and_delete_preserve_symlink_to_dir_and_broken_symlink() {
+        use std::os::unix::fs::symlink;
+
+        let dir = TempDir::new().unwrap();
+        let target_dir = dir.path().join("real_dir");
+        fs::create_dir(&target_dir).unwrap();
+        let marker = target_dir.join("keep.txt");
+        fs::write(&marker, "important").unwrap();
+
+        let src = dir.path().join("src");
+        let dst = dir.path().join("dst");
+        fs::create_dir(&src).unwrap();
+        fs::create_dir(&dst).unwrap();
+
+        // Symlink to a directory
+        let dir_link = src.join("dir_link");
+        symlink(&target_dir, &dir_link).unwrap();
+
+        // Broken symlink
+        let broken_target = dir.path().join("does_not_exist");
+        let broken_link = src.join("broken_link");
+        symlink(&broken_target, &broken_link).unwrap();
+
+        // Copy both symlinks
+        copy_sync(
+            &[
+                dir_link.to_string_lossy().into_owned(),
+                broken_link.to_string_lossy().into_owned(),
+            ],
+            dst.to_str().unwrap(),
+            ConflictPolicy::Replace,
+        )
+        .unwrap();
+
+        let copied_dir_link = dst.join("dir_link");
+        let copied_dir_meta = fs::symlink_metadata(&copied_dir_link).unwrap();
+        assert!(copied_dir_meta.file_type().is_symlink());
+        assert_eq!(fs::read_link(&copied_dir_link).unwrap(), target_dir);
+
+        let copied_broken_link = dst.join("broken_link");
+        let copied_broken_meta = fs::symlink_metadata(&copied_broken_link).unwrap();
+        assert!(copied_broken_meta.file_type().is_symlink());
+        assert_eq!(fs::read_link(&copied_broken_link).unwrap(), broken_target);
+
+        // Delete both copied symlinks; target_dir and its contents must remain untouched
+        delete_sync(&[
+            copied_dir_link.to_string_lossy().into_owned(),
+            copied_broken_link.to_string_lossy().into_owned(),
+        ])
+        .unwrap();
+
+        assert!(fs::symlink_metadata(&copied_dir_link).is_err());
+        assert!(fs::symlink_metadata(&copied_broken_link).is_err());
+        assert!(target_dir.exists());
+        assert_eq!(fs::read_to_string(&marker).unwrap(), "important");
     }
 }

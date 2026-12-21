@@ -378,12 +378,27 @@ pub fn fs_open_trash() -> Result<SuccessResult, String> {
 }
 
 #[tauri::command]
-pub fn fs_empty_trash() -> Result<SuccessResult, String> {
-    Command::new("osascript")
-        .args(["-e", "tell application \"Finder\" to empty trash"])
-        .spawn()
-        .map_err(|e| e.to_string())?;
-    Ok(SuccessResult { success: true })
+pub async fn fs_empty_trash() -> Result<SuccessResult, String> {
+    tauri::async_runtime::spawn_blocking(|| {
+        let output = Command::new("osascript")
+            .args(["-e", "tell application \"Finder\" to empty trash"])
+            .output()
+            .map_err(|e| e.to_string())?;
+
+        if !output.status.success() {
+            let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
+            let msg = if !stderr.is_empty() {
+                stderr
+            } else {
+                format!("osascript exited with status {}", output.status)
+            };
+            return Err(msg);
+        }
+
+        Ok(SuccessResult { success: true })
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -413,6 +428,16 @@ pub fn fs_open_editor(file_path: String) -> Result<SuccessResult, String> {
     Ok(SuccessResult { success: true })
 }
 
+pub(crate) fn unique_zip_path(dir: &Path, base: &str) -> PathBuf {
+    let mut candidate = dir.join(format!("{base}.zip"));
+    let mut idx = 1usize;
+    while candidate.exists() || candidate.symlink_metadata().is_ok() {
+        candidate = dir.join(format!("{base} {idx}.zip"));
+        idx += 1;
+    }
+    candidate
+}
+
 #[tauri::command]
 pub async fn fs_compress_zip(source_paths: Vec<String>) -> Result<SuccessResult, String> {
     if source_paths.is_empty() {
@@ -429,7 +454,7 @@ pub async fn fs_compress_zip(source_paths: Vec<String>) -> Result<SuccessResult,
                 .file_name()
                 .ok_or_else(|| format!("Nombre inválido: {src}"))?
                 .to_string_lossy();
-            let zip_path = dir.join(format!("{base}.zip"));
+            let zip_path = unique_zip_path(dir, &base);
 
             let status = Command::new("ditto")
                 .args([
@@ -784,5 +809,21 @@ mod tests {
         assert_eq!(full.lang.as_deref(), Some("en"));
         assert_eq!(full.is_archive, Some(true));
         assert_eq!(full.current_tag.as_deref(), Some("blue"));
+    }
+
+    #[test]
+    fn unique_zip_path_increments_without_overwriting() {
+        let dir = TempDir::new().unwrap();
+
+        let p1 = unique_zip_path(dir.path(), "archive");
+        assert_eq!(p1, dir.path().join("archive.zip"));
+
+        fs::write(&p1, b"existing").unwrap();
+        let p2 = unique_zip_path(dir.path(), "archive");
+        assert_eq!(p2, dir.path().join("archive 1.zip"));
+
+        fs::write(&p2, b"existing 1").unwrap();
+        let p3 = unique_zip_path(dir.path(), "archive");
+        assert_eq!(p3, dir.path().join("archive 2.zip"));
     }
 }

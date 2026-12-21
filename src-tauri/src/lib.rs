@@ -184,7 +184,7 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_clipboard_manager::init())
         .setup(|app| {
-            app.manage(watcher::WatcherHandle::new(None));
+            app.manage(watcher::WatcherHandle::default());
             app.manage(tools::FolderSizeCache::default());
             let menu = build_app_menu(app)?;
             app.set_menu(menu)?;
