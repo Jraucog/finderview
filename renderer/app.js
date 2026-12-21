@@ -2648,9 +2648,9 @@ function renderTreeView(listEl) {
         document.querySelectorAll('.file-item.multi-selected').forEach(x=>x.classList.remove('multi-selected'));
 
         if(entry.isDir) {
-          // VS Code: single click expands folder inline
-          toggleFolder(item,listEl);
+          // Apple Finder behavior: single click selects folder (chevron arrow toggles inline expand)
           selectTreeItem(el,item,visualIdx); if(!qlOverlay.classList.contains('hidden')) openQuickLook(entry);
+          showFolderPreview(entry);
         } else {
           selectTreeItem(el,item,visualIdx); if(!qlOverlay.classList.contains('hidden')) openQuickLook(entry);
           // Single click on file: open inline editor / preview in right panel
