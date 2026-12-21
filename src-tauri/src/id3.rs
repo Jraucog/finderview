@@ -6,6 +6,13 @@ use std::path::Path;
 
 const MAX_TAG_READ_BYTES: usize = 256 * 1024;
 
+fn decode_synchsafe_u32(bytes: [u8; 4]) -> usize {
+    ((bytes[0] as usize & 0x7f) << 21)
+        | ((bytes[1] as usize & 0x7f) << 14)
+        | ((bytes[2] as usize & 0x7f) << 7)
+        | (bytes[3] as usize & 0x7f)
+}
+
 /// Safely parses an ID3v2 buffer in memory and returns the first APIC frame as a `data:<mime>;base64,...` URI.
 /// Strictly bounds-checked with zero panics on malformed or truncated inputs.
 pub fn parse_id3v2_album_art(buf: &[u8]) -> Option<String> {
@@ -13,15 +20,31 @@ pub fn parse_id3v2_album_art(buf: &[u8]) -> Option<String> {
         return None;
     }
 
-    let tag_size = ((buf[6] as usize & 0x7f) << 21)
-        | ((buf[7] as usize & 0x7f) << 14)
-        | ((buf[8] as usize & 0x7f) << 7)
-        | (buf[9] as usize & 0x7f);
+    let major_version = buf[3];
+    let flags = buf[5];
+    let tag_size = decode_synchsafe_u32([buf[6], buf[7], buf[8], buf[9]]);
 
     let end_limit = (10usize.saturating_add(tag_size)).min(buf.len());
     let tags = buf.get(10..end_limit)?;
 
     let mut offset: usize = 0;
+    if flags & 0x40 != 0 {
+        let ext_bytes: [u8; 4] = tags.get(0..4)?.try_into().ok()?;
+        let ext_skip = if major_version == 4 {
+            let size = decode_synchsafe_u32(ext_bytes);
+            if size < 6 {
+                return None;
+            }
+            size
+        } else {
+            4usize.checked_add(u32::from_be_bytes(ext_bytes) as usize)?
+        };
+        if ext_skip > tags.len() {
+            return None;
+        }
+        offset = ext_skip;
+    }
+
     while offset.saturating_add(10) <= tags.len() {
         let frame_id = tags.get(offset..offset + 4)?;
         if frame_id == [0, 0, 0, 0] {
@@ -29,7 +52,11 @@ pub fn parse_id3v2_album_art(buf: &[u8]) -> Option<String> {
         }
 
         let size_bytes: [u8; 4] = tags.get(offset + 4..offset + 8)?.try_into().ok()?;
-        let frame_size = u32::from_be_bytes(size_bytes) as usize;
+        let frame_size = if major_version == 4 {
+            decode_synchsafe_u32(size_bytes)
+        } else {
+            u32::from_be_bytes(size_bytes) as usize
+        };
         if frame_size == 0 || frame_size > tags.len().saturating_sub(offset + 10) {
             break;
         }
@@ -120,7 +147,21 @@ pub fn extract_album_art_from_file(file_path: &Path) -> Option<String> {
 mod tests {
     use super::*;
 
-    fn build_id3_with_apic(mime: &[u8], payload: &[u8]) -> Vec<u8> {
+    fn encode_synchsafe_u32(val: usize) -> [u8; 4] {
+        [
+            ((val >> 21) & 0x7f) as u8,
+            ((val >> 14) & 0x7f) as u8,
+            ((val >> 7) & 0x7f) as u8,
+            (val & 0x7f) as u8,
+        ]
+    }
+
+    fn build_id3_with_apic_version(
+        major_version: u8,
+        ext_header: Option<&[u8]>,
+        mime: &[u8],
+        payload: &[u8],
+    ) -> Vec<u8> {
         let mut frame_body = Vec::new();
         frame_body.push(0x00); // ISO-8859-1 encoding
         frame_body.extend_from_slice(mime);
@@ -130,30 +171,44 @@ mod tests {
         frame_body.push(0x00); // desc null
         frame_body.extend_from_slice(payload);
 
-        let mut frames = Vec::new();
-        frames.extend_from_slice(b"APIC");
-        frames.extend_from_slice(&(frame_body.len() as u32).to_be_bytes());
-        frames.extend_from_slice(&[0x00, 0x00]); // flags
-        frames.extend_from_slice(&frame_body);
+        let mut body = Vec::new();
+        let mut flags = 0u8;
+        if let Some(ext) = ext_header {
+            flags |= 0x40;
+            body.extend_from_slice(ext);
+        }
 
-        let total = frames.len();
+        body.extend_from_slice(b"APIC");
+        if major_version == 4 {
+            body.extend_from_slice(&encode_synchsafe_u32(frame_body.len()));
+        } else {
+            body.extend_from_slice(&(frame_body.len() as u32).to_be_bytes());
+        }
+        body.extend_from_slice(&[0x00, 0x00]); // flags
+        body.extend_from_slice(&frame_body);
+
+        let tag_size_bytes = encode_synchsafe_u32(body.len());
         let header = [
             b'I',
             b'D',
             b'3',
-            3,
+            major_version,
             0,
-            0,
-            ((total >> 21) & 0x7f) as u8,
-            ((total >> 14) & 0x7f) as u8,
-            ((total >> 7) & 0x7f) as u8,
-            (total & 0x7f) as u8,
+            flags,
+            tag_size_bytes[0],
+            tag_size_bytes[1],
+            tag_size_bytes[2],
+            tag_size_bytes[3],
         ];
 
         let mut out = Vec::new();
         out.extend_from_slice(&header);
-        out.extend_from_slice(&frames);
+        out.extend_from_slice(&body);
         out
+    }
+
+    fn build_id3_with_apic(mime: &[u8], payload: &[u8]) -> Vec<u8> {
+        build_id3_with_apic_version(3, None, mime, payload)
     }
 
     #[test]
@@ -163,6 +218,40 @@ mod tests {
         let uri = parse_id3v2_album_art(&buf).expect("should extract APIC");
         assert!(uri.starts_with("data:image/png;base64,"));
         assert!(uri.ends_with(&STANDARD.encode(fake_png)));
+    }
+
+    #[test]
+    fn extracts_id3v24_synchsafe_apic_frame_larger_than_127_bytes() {
+        let payload: Vec<u8> = (0u8..=199).collect();
+        let buf = build_id3_with_apic_version(4, None, b"image/png", &payload);
+        let uri = parse_id3v2_album_art(&buf).expect("should decode v2.4 synchsafe APIC");
+        assert!(uri.starts_with("data:image/png;base64,"));
+        assert!(uri.ends_with(&STANDARD.encode(&payload)));
+    }
+
+    #[test]
+    fn skips_id3v24_and_id3v23_extended_headers() {
+        let payload: Vec<u8> = (0u8..160).collect();
+
+        // ID3v2.4 extended header size (10) includes the 4 size bytes itself
+        let v24_ext = [0, 0, 0, 10, 0x01, 0x00, 0, 0, 0, 0];
+        let v24_buf = build_id3_with_apic_version(4, Some(&v24_ext), b"image/webp", &payload);
+        let v24_uri = parse_id3v2_album_art(&v24_buf).expect("should skip v2.4 extended header");
+        assert!(v24_uri.starts_with("data:image/webp;base64,"));
+        assert!(v24_uri.ends_with(&STANDARD.encode(&payload)));
+
+        // ID3v2.3 extended header size (6) excludes the 4 size bytes itself
+        let v23_ext = [0, 0, 0, 6, 0, 0, 0, 0, 0, 0];
+        let v23_buf = build_id3_with_apic_version(3, Some(&v23_ext), b"image/gif", &payload);
+        let v23_uri = parse_id3v2_album_art(&v23_buf).expect("should skip v2.3 extended header");
+        assert!(v23_uri.starts_with("data:image/gif;base64,"));
+        assert!(v23_uri.ends_with(&STANDARD.encode(&payload)));
+
+        // Invalid/truncated extended headers return None cleanly
+        let bad_v24_small = [b'I', b'D', b'3', 4, 0, 0x40, 0, 0, 0, 6, 0, 0, 0, 4, 0, 0];
+        assert!(parse_id3v2_album_art(&bad_v24_small).is_none());
+        let bad_v24_oob = [b'I', b'D', b'3', 4, 0, 0x40, 0, 0, 0, 6, 0, 0, 0, 20, 0, 0];
+        assert!(parse_id3v2_album_art(&bad_v24_oob).is_none());
     }
 
     #[test]

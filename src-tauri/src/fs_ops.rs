@@ -205,7 +205,24 @@ fn path_exists_or_symlink(path: &Path) -> bool {
     path.exists() || path.symlink_metadata().is_ok()
 }
 
+fn is_symlink(path: &Path) -> bool {
+    fs::symlink_metadata(path)
+        .map(|m| m.file_type().is_symlink())
+        .unwrap_or(false)
+}
+
+fn ensure_source_accessible(src_path: &Path, raw_src: &str) -> Result<(), String> {
+    if !path_exists_or_symlink(src_path) {
+        return Err(format!("Ruta origen no encontrada: {raw_src}"));
+    }
+    fs::symlink_metadata(src_path).map_err(|e| format!("No se pudo acceder a '{raw_src}': {e}"))?;
+    Ok(())
+}
+
 fn same_path(a: &Path, b: &Path) -> bool {
+    if is_symlink(a) || is_symlink(b) {
+        return crate::security::normalize_lexical(a) == crate::security::normalize_lexical(b);
+    }
     match (a.canonicalize(), b.canonicalize()) {
         (Ok(ca), Ok(cb)) => ca == cb,
         _ => crate::security::normalize_lexical(a) == crate::security::normalize_lexical(b),
@@ -400,6 +417,7 @@ pub fn copy_sync(
                     dest_path = unique_keep_both_path(dest_root, src_path)?;
                 }
                 ConflictPolicy::Replace => {
+                    ensure_source_accessible(src_path, src)?;
                     if same_path(src_path, &dest_path) {
                         continue;
                     }
@@ -453,6 +471,7 @@ pub fn move_sync(
                     dest_path = unique_keep_both_path(dest_root, src_path)?;
                 }
                 ConflictPolicy::Replace => {
+                    ensure_source_accessible(src_path, src)?;
                     remove_existing_target(&dest_path)?;
                 }
             }
@@ -515,7 +534,7 @@ pub fn create_file_sync(file_path: &str) -> Result<CreatedResult, String> {
 
     let mut final_path: PathBuf = path.to_path_buf();
     let mut idx = 1usize;
-    while final_path.exists() {
+    while path_exists_or_symlink(&final_path) {
         final_path = parent.join(format!("{stem} {idx}{ext}"));
         idx += 1;
     }
@@ -531,10 +550,11 @@ pub fn create_folder_sync(folder_path: &str) -> Result<CreatedResult, String> {
     if is_protected_system_path(folder_path) {
         return Err("Acceso denegado a ruta protegida del sistema.".to_string());
     }
-    let mut final_path = PathBuf::from(folder_path);
+    let trimmed = folder_path.trim_end_matches('/');
+    let mut final_path = PathBuf::from(trimmed);
     let mut idx = 1usize;
-    while final_path.exists() {
-        final_path = PathBuf::from(format!("{folder_path} {idx}"));
+    while path_exists_or_symlink(&final_path) {
+        final_path = PathBuf::from(format!("{trimmed} {idx}"));
         idx += 1;
     }
 
@@ -1037,5 +1057,89 @@ mod tests {
         assert!(fs::symlink_metadata(&copied_broken_link).is_err());
         assert!(target_dir.exists());
         assert_eq!(fs::read_to_string(&marker).unwrap(), "important");
+    }
+
+    #[test]
+    fn replace_preserves_destination_when_source_missing() {
+        let dir = TempDir::new().unwrap();
+        let src = dir.path().join("src");
+        let dst = dir.path().join("dst");
+        fs::create_dir(&src).unwrap();
+        fs::create_dir(&dst).unwrap();
+
+        let missing_src = src.join("report.txt");
+        let dst_file = dst.join("report.txt");
+        fs::write(&dst_file, "precious-data").unwrap();
+
+        let copy_res = copy_sync(
+            &[missing_src.to_string_lossy().into_owned()],
+            dst.to_str().unwrap(),
+            ConflictPolicy::Replace,
+        );
+        assert!(copy_res.is_err());
+        assert_eq!(fs::read_to_string(&dst_file).unwrap(), "precious-data");
+
+        let move_res = move_sync(
+            &[missing_src.to_string_lossy().into_owned()],
+            dst.to_str().unwrap(),
+            ConflictPolicy::Replace,
+        );
+        assert!(move_res.is_err());
+        assert_eq!(fs::read_to_string(&dst_file).unwrap(), "precious-data");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn same_path_distinguishes_distinct_symlinks_to_same_target() {
+        use std::os::unix::fs::symlink;
+
+        let dir = TempDir::new().unwrap();
+        let real = dir.path().join("real.txt");
+        fs::write(&real, "content").unwrap();
+
+        let link1 = dir.path().join("link1");
+        let link2 = dir.path().join("link2");
+        symlink(&real, &link1).unwrap();
+        symlink(&real, &link2).unwrap();
+
+        assert!(!same_path(&link1, &link2));
+        assert!(!same_path(&link1, &real));
+        assert!(same_path(&link1, &link1));
+        assert!(same_path(&link1, &dir.path().join(".").join("link1")));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn create_file_and_folder_skip_broken_symlinks_and_trim_trailing_slash() {
+        use std::os::unix::fs::symlink;
+
+        let dir = TempDir::new().unwrap();
+        let missing_target = dir.path().join("missing_target");
+
+        let file_link = dir.path().join("note.txt");
+        symlink(&missing_target, &file_link).unwrap();
+        let created_file = create_file_sync(file_link.to_str().unwrap()).unwrap();
+        assert_eq!(
+            Path::new(&created_file.file_path),
+            dir.path().join("note 1.txt")
+        );
+        assert!(!missing_target.exists());
+
+        let folder_link = dir.path().join("Folder");
+        symlink(&missing_target, &folder_link).unwrap();
+        let with_slash = format!("{}/", folder_link.to_string_lossy());
+        let created_folder = create_folder_sync(&with_slash).unwrap();
+        assert_eq!(
+            Path::new(&created_folder.file_path),
+            dir.path().join("Folder 1")
+        );
+        assert!(!missing_target.exists());
+
+        let fresh_with_slash = format!("{}/", dir.path().join("FreshDir").to_string_lossy());
+        let created_fresh = create_folder_sync(&fresh_with_slash).unwrap();
+        assert_eq!(
+            Path::new(&created_fresh.file_path),
+            dir.path().join("FreshDir")
+        );
     }
 }

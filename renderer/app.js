@@ -284,6 +284,7 @@ const I18N = {
     toastExtracted: 'Archivo extraído correctamente',
     toastCompressed: 'Archivo comprimido (.zip) creado',
     toastTrashed: 'Enviado a la Papelera ({n})',
+    toastTrashEmptied: 'Papelera vaciada correctamente',
     toastEjected: '"{name}" expulsado correctamente',
     toastEjectError: 'No se pudo expulsar',
     toastDsStoreCleaned: 'Limpieza completada: {n} archivo(s) .DS_Store eliminados',
@@ -309,6 +310,7 @@ const I18N = {
     dupKeep: 'Conservar',
     dupTrashBtn: 'Papelera',
     dupCleanAll: 'Limpiar duplicados (conservar 1 por grupo)',
+    dupConfirmCleanAll: '¿Mover {n} archivo(s) duplicado(s) a la Papelera? Se conservará 1 copia de cada grupo.',
     dupRescan: 'Reescanear',
     dupCleanedToast: '{n} archivo(s) duplicado(s) enviados a la Papelera',
     dupNoFolder: 'Abre una carpeta antes de buscar duplicados.',
@@ -578,6 +580,7 @@ const I18N = {
     toastExtracted: 'Archive extracted',
     toastCompressed: 'Compressed archive (.zip) created',
     toastTrashed: 'Moved to Trash ({n})',
+    toastTrashEmptied: 'Trash emptied successfully',
     toastEjected: '"{name}" ejected',
     toastEjectError: 'Could not eject',
     toastDsStoreCleaned: 'Cleaned {n} .DS_Store file(s)',
@@ -603,6 +606,7 @@ const I18N = {
     dupKeep: 'Keep',
     dupTrashBtn: 'Trash',
     dupCleanAll: 'Clean Duplicates (keep 1 per group)',
+    dupConfirmCleanAll: 'Move {n} duplicate file(s) to Trash? 1 copy from each group will be kept.',
     dupRescan: 'Rescan',
     dupCleanedToast: 'Moved {n} duplicate file(s) to Trash',
     dupNoFolder: 'Open a folder before scanning for duplicates.',
@@ -872,7 +876,11 @@ async function performUndo() {
       const oldName = window.api.basename(op.payload.oldPath);
       const res = await originalApi.rename(op.payload.newPath, oldName);
       if (res && res.error) showToast(`${t('errorPrefix')}: ${res.error}`, 'error');
-      else { showToast(t('toastUndoDone'), 'success'); await reloadCurrentDir(); }
+      else {
+        migratePathMetadata(op.payload.newPath, res?.newPath || op.payload.oldPath);
+        showToast(t('toastUndoDone'), 'success');
+        await reloadCurrentDir();
+      }
       return;
     }
     if (op.type === 'move' && Array.isArray(op.payload?.moves)) {
@@ -1031,7 +1039,14 @@ function loadSettings() {
     // Apply saved column widths to CSS
     setTheme(state.theme);
     Object.entries(state.colWidths).forEach(([id,w])=>{
-      const def=COL_DEFS.find(c=>c.id===id); if(def?.cssVar) document.documentElement.style.setProperty(def.cssVar, w+'px');
+      const def=COL_DEFS.find(c=>c.id===id);
+      if(!def?.cssVar) return;
+      const clamped = id === 'name'
+        ? Math.max(120, Math.min(600, Number(w) || 220))
+        : Math.max(60, Math.min(360, Number(w) || 100));
+      state.colWidths[id] = clamped;
+      document.documentElement.style.setProperty(def.cssVar, clamped + 'px');
+      if (id === 'name') document.documentElement.classList.add('col-name-resized');
     });
   } catch(_) {}
 }
@@ -1144,9 +1159,12 @@ function initColResize(handle, colId, def, th) {
 
     const onMove = (me) => {
       const delta = me.clientX - startX;
-      const newW  = Math.max(45, Math.round(startW + delta));
+      const newW  = colId === 'name'
+        ? Math.max(120, Math.min(600, Math.round(startW + delta)))
+        : Math.max(60, Math.min(360, Math.round(startW + delta)));
       state.colWidths[colId] = newW;
-      if (def.cssVar) document.documentElement.style.setProperty(def.cssVar, newW+'px');
+      if (def.cssVar) document.documentElement.style.setProperty(def.cssVar, newW + 'px');
+      if (colId === 'name') document.documentElement.classList.add('col-name-resized');
     };
     const onUp = () => {
       document.removeEventListener('mousemove', onMove);
@@ -1202,7 +1220,7 @@ function setSort(colId) {
     state.sort.col = colId;
     state.sort.dir = ['size', 'mtime', 'birthtime'].includes(colId) ? 'desc' : 'asc';
   }
-  saveSettings(); renderColHeaders(); rerenderTree();
+  saveSettings(); renderColHeaders(); rerenderActiveView();
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════
@@ -1845,7 +1863,7 @@ async function createExpandableItem(label, dirPath, icon, isDir=true) {
       navigateTo(dirPath);
     } else {
       const stats = await window.api.stat(dirPath);
-      const entry = { name: label, fullPath: dirPath, isDir: false, size: stats?.size||0, mtime: stats?.mtimeMs||Date.now() };
+      const entry = { name: label, fullPath: dirPath, isDir: false, size: stats?.size || 0, mtime: stats?.mtime || Date.now() };
       state.selectedFile = entry;
       document.getElementById('preview-panel').classList.remove('hidden');
       showFileContent(entry);
@@ -2012,10 +2030,11 @@ async function reloadCurrentDir(preserveSelection = false) {
       }
       if (state.selectedFile && !existing.has(state.selectedFile.fullPath)) {
         state.selectedFile = null;
+        hidePreview();
       }
     }
     if (state.viewMode === 'gallery') {
-      renderGalleryView(state.currentPath);
+      renderGalleryView();
     } else {
       rerenderTree();
     }
@@ -2506,9 +2525,15 @@ async function navigateTo(dirPath, updateTab = true, pushHistory = true) {
   renderColHeaders();
   trackNavigationStats(dirPath);
   if (state.viewMode === 'gallery') {
-    renderGalleryView(dirPath);
+    await renderGalleryView(dirPath);
   } else if (document.startViewTransition) {
-    document.startViewTransition(()=>renderFileList(dirPath));
+    let p;
+    const vt = document.startViewTransition(() => {
+      p = renderFileList(dirPath);
+      return p;
+    });
+    if (p) await p;
+    else if (vt?.updateCallbackDone) await vt.updateCallbackDone.catch(() => {});
   } else {
     await renderFileList(dirPath);
   }
@@ -2607,6 +2632,11 @@ function rerenderTree() {
   updateStatus();
 }
 
+function rerenderActiveView() {
+  if (state.viewMode === 'gallery') return renderGalleryView(state.currentPath);
+  rerenderTree();
+}
+
 let _folderSizeJobId = 0;
 const _folderSizeCache = new Map();
 
@@ -2688,7 +2718,13 @@ function renderTreeView(listEl) {
       document.getElementById('btn-open-mac-trash')?.addEventListener('click', () => window.api.openTrash());
       document.getElementById('btn-empty-mac-trash')?.addEventListener('click', async () => {
         if (confirm(t('confirmEmptyTrash'))) {
-          await window.api.emptyTrash();
+          const res = await window.api.emptyTrash();
+          if (res?.error) {
+            showToast(`${t('errorPrefix')}: ${res.error}`, 'error');
+          } else {
+            showToast(t('toastTrashEmptied'), 'success');
+            await reloadCurrentDir();
+          }
         }
       });
       return;
@@ -2994,6 +3030,9 @@ function moveSelection(delta) {
   if (!el || !item) return;
 
   document.querySelectorAll('.file-item.selected').forEach(x => x.classList.remove('selected'));
+  document.querySelectorAll('.file-item.multi-selected').forEach(x => x.classList.remove('multi-selected'));
+  state.selectedItems.clear();
+  state.selectedItems.add(item.entry.fullPath);
   el.classList.add('selected');
   el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   state.selectedFile = item.entry;
@@ -3013,7 +3052,9 @@ function moveSelection(delta) {
 function updateStatus() {
   const textEl=document.getElementById('status-text');
   if (!textEl) return;
-  const rootCount = state.treeItems.filter(item=>item.level===0).length;
+  const rootCount = state.viewMode === 'gallery'
+    ? _galleryEntries.length
+    : state.treeItems.filter(item=>item.level===0).length;
   const mc=state.selectedItems.size;
   if(mc>0) {
     textEl.innerHTML=`${rootCount} ${escapeHTML(rootCount===1?t('statusItem'):t('statusItems'))} <span class="sel-badge">${mc} ${escapeHTML(t('statusSelected'))}</span>`;
@@ -3631,14 +3672,15 @@ function setupRenameInput(input, entry) {
       if (newName && newName !== entry.name) {
         const res = await window.api.rename(entry.fullPath, newName);
         if (res && !res.error) {
+          const nextPath = res.newPath || window.api.pathJoin(window.api.dirname(entry.fullPath), newName);
           if (state.selectedItems.has(entry.fullPath)) {
             state.selectedItems.delete(entry.fullPath);
-            state.selectedItems.add(res.newPath);
+            state.selectedItems.add(nextPath);
           }
           entry.name = newName;
-          entry.fullPath = res.newPath;
+          entry.fullPath = nextPath;
           input.blur();
-          rerenderTree();
+          rerenderActiveView();
         } else {
           showToast(`${t('errorPrefix')}: ${res?.error || 'Rename failed'}`, 'error');
           input.value = entry.name;
@@ -3649,6 +3691,8 @@ function setupRenameInput(input, entry) {
       }
     }
     if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
       input.value = entry.name;
       input.blur();
     }
@@ -3697,7 +3741,7 @@ function renderSettings() {
       renderTabs();
       renderBreadcrumb(state.currentPath);
       if (!tabs.length) showWelcomeScreen();
-      else rerenderTree();
+      else rerenderActiveView();
       renderSettings();
     });
     return row;
@@ -3777,7 +3821,7 @@ function renderSettings() {
   const st=document.createElement('div'); st.className='s-row-text'; const stT=document.createElement('div'); stT.className='s-row-title'; stT.textContent=t('sortColumn'); st.appendChild(stT);
   const sel=document.createElement('select'); sel.className='s-select';
   COL_DEFS.forEach(c=>{const o=document.createElement('option');o.value=c.id;o.textContent=t('col_' + c.id);if(c.id===state.sort.col)o.selected=true;sel.appendChild(o);});
-  sel.addEventListener('change',()=>{state.sort.col=sel.value;saveSettings();renderColHeaders();rerenderTree();});
+  sel.addEventListener('change',()=>{state.sort.col=sel.value;saveSettings();renderColHeaders();rerenderActiveView();});
   selRow.appendChild(si);selRow.appendChild(st);selRow.appendChild(sel);sortCard.appendChild(selRow);
   const dirRow=document.createElement('div'); dirRow.className='s-row';
   const di=document.createElement('span'); di.className='s-row-icon'; di.textContent='↕️';
@@ -3785,8 +3829,8 @@ function renderSettings() {
   const dg=document.createElement('div'); dg.className='s-btn-group';
   const asc=document.createElement('button'); asc.className=`s-btn${state.sort.dir==='asc'?' active':''}`; asc.textContent='A→Z';
   const desc=document.createElement('button'); desc.className=`s-btn${state.sort.dir==='desc'?' active':''}`; desc.textContent='Z→A';
-  asc.addEventListener('click',()=>{state.sort.dir='asc';asc.classList.add('active');desc.classList.remove('active');saveSettings();renderColHeaders();rerenderTree();});
-  desc.addEventListener('click',()=>{state.sort.dir='desc';desc.classList.add('active');asc.classList.remove('active');saveSettings();renderColHeaders();rerenderTree();});
+  asc.addEventListener('click',()=>{state.sort.dir='asc';asc.classList.add('active');desc.classList.remove('active');saveSettings();renderColHeaders();rerenderActiveView();});
+  desc.addEventListener('click',()=>{state.sort.dir='desc';desc.classList.add('active');asc.classList.remove('active');saveSettings();renderColHeaders();rerenderActiveView();});
   dg.appendChild(asc);dg.appendChild(desc);dirRow.appendChild(di);dirRow.appendChild(dt);dirRow.appendChild(dg);sortCard.appendChild(dirRow);
   const sortSec=document.createElement('div');sortSec.className='s-section';const sl=document.createElement('div');sl.className='s-label';sl.textContent=t('sort');sortSec.appendChild(sl);sortSec.appendChild(sortCard);body.appendChild(sortSec);
   // Shortcuts
@@ -3835,7 +3879,7 @@ searchInput.addEventListener('input',()=>{
   }
   if (!state.searchQuery || state.searchQuery.startsWith('>') || state.searchQuery.startsWith('/') || state.searchQuery.startsWith('~')) {
     state.searchResults = null;
-    rerenderTree();
+    rerenderActiveView();
     return;
   }
   const searchJob = ++_searchJobId;
@@ -3845,8 +3889,13 @@ searchInput.addEventListener('input',()=>{
     if (searchJob !== _searchJobId || state.currentPath !== searchDir) return;
     const results = await window.api.search(searchDir, query);
     if (searchJob !== _searchJobId || state.currentPath !== searchDir) return;
-    state.searchResults = results;
-    rerenderTree();
+    if (results && results.error) {
+      showToast(`${t('errorPrefix')}: ${results.error}`, 'error');
+      state.searchResults = [];
+    } else {
+      state.searchResults = Array.isArray(results) ? results : [];
+    }
+    rerenderActiveView();
   }, 250);
 });
 searchInput.addEventListener('keydown', async (e) => {
@@ -3862,7 +3911,7 @@ searchInput.addEventListener('keydown', async (e) => {
   }
 });
 searchInput.addEventListener('blur',()=>{if(!state.searchQuery)searchWrap.classList.add('search-collapsed');});
-searchClear.addEventListener('click',()=>{clearSearch();rerenderTree();});
+searchClear.addEventListener('click',()=>{clearSearch();rerenderActiveView();});
 function clearSearch(){clearTimeout(searchTimeout);_searchJobId++;state.searchQuery='';state.searchResults=null;searchInput.value='';searchClear.classList.add('hidden');searchWrap.classList.add('search-collapsed');}
 
 /* ═══════════════════════════════════════════════════════════════════════════
@@ -4068,6 +4117,9 @@ function highlightCode(rawCode, ext) {
 /* ═══════════════════════════════════════════════════════════════════════════
    GALLERY VIEW MODE
    ═══════════════════════════════════════════════════════════════════════════ */
+let _galleryEntries = [];
+let _galleryJobId = 0;
+
 async function renderGalleryView(dirPath) {
   const gView = document.getElementById('gallery-view');
   const fList = document.getElementById('file-list');
@@ -4075,13 +4127,16 @@ async function renderGalleryView(dirPath) {
   const heroMeta = document.getElementById('gallery-hero-meta');
   const strip = document.getElementById('gallery-strip');
 
-  if (!gView || !fList) return;
+  if (!gView || !fList || !strip || !heroPrev || !heroMeta) return;
   gView.classList.remove('hidden');
   fList.classList.add('hidden');
   renderColHeaders();
 
-  if (dirPath) {
+  const isSearchActive = Boolean(state.searchQuery && state.searchResults);
+  if (dirPath && !isSearchActive) {
+    const job = ++_galleryJobId;
     const res = await window.api.readdir(dirPath, state.showHidden);
+    if (job !== _galleryJobId || state.currentPath !== dirPath || state.viewMode !== 'gallery') return;
     if (res && !res.error) {
       state.entries = res;
       state.currentPath = dirPath;
@@ -4089,19 +4144,33 @@ async function renderGalleryView(dirPath) {
   }
 
   strip.innerHTML = '';
-  const mediaEntries = sortAndFilterEntries(state.entries).filter(e => !e.isDir);
+  const sourceEntries = (state.searchQuery && state.searchResults) ? state.searchResults : state.entries;
+  const mediaEntries = sortAndFilterEntries(sourceEntries).filter(e => !e.isDir);
+  _galleryEntries = mediaEntries;
+
   if (!mediaEntries.length) {
+    state.selectedFile = null;
+    state.selectedItems.clear();
+    state.focusedIdx = -1;
     heroPrev.innerHTML = `<div style="color:var(--t3);font-size:13px;">${escapeHTML(state.lang === 'en' ? 'No media files in this folder' : 'No hay archivos multimedia en esta carpeta')}</div>`;
     heroMeta.innerHTML = '';
+    updateStatus();
     return;
   }
 
-  const activeEntry = (state.selectedFile && mediaEntries.find(e => e.fullPath === state.selectedFile.fullPath)) || mediaEntries[0];
+  const foundIdx = state.selectedFile ? mediaEntries.findIndex(e => e.fullPath === state.selectedFile.fullPath) : -1;
+  const activeIdx = foundIdx >= 0 ? foundIdx : 0;
+  const activeEntry = mediaEntries[activeIdx];
+  state.selectedFile = activeEntry;
+  state.selectedItems.clear();
+  state.selectedItems.add(activeEntry.fullPath);
+  state.focusedIdx = activeIdx;
   showGalleryHero(activeEntry);
 
-  mediaEntries.forEach(entry => {
+  mediaEntries.forEach((entry, idx) => {
     const thumb = document.createElement('div');
     thumb.className = 'gallery-thumb' + (entry.fullPath === activeEntry.fullPath ? ' active' : '');
+    thumb.dataset.path = entry.fullPath;
     if (isImage(entry.name)) {
       thumb.innerHTML = `<img src="${escapeHTML(mediaUrl(entry.fullPath))}" alt="" loading="lazy"/><span class="gt-name">${escapeHTML(entry.name)}</span>`;
     } else {
@@ -4109,12 +4178,47 @@ async function renderGalleryView(dirPath) {
     }
     thumb.addEventListener('click', () => {
       state.selectedFile = entry;
+      state.selectedItems.clear();
+      state.selectedItems.add(entry.fullPath);
+      state.focusedIdx = idx;
       strip.querySelectorAll('.gallery-thumb').forEach(t => t.classList.remove('active'));
       thumb.classList.add('active');
       showGalleryHero(entry);
+      updateStatus();
     });
     strip.appendChild(thumb);
   });
+  updateStatus();
+}
+
+function moveGallerySelection(delta) {
+  const strip = document.getElementById('gallery-strip');
+  if (!strip || !_galleryEntries.length) return;
+  const thumbs = [...strip.querySelectorAll('.gallery-thumb')];
+  if (!thumbs.length) return;
+  const currentIdx = state.selectedFile
+    ? _galleryEntries.findIndex(e => e.fullPath === state.selectedFile.fullPath)
+    : -1;
+  const baseIdx = currentIdx >= 0 ? currentIdx : 0;
+  const newIdx = Math.max(0, Math.min(_galleryEntries.length - 1, baseIdx + delta));
+  const entry = _galleryEntries[newIdx];
+  const thumb = thumbs[newIdx];
+  if (!entry || !thumb) return;
+
+  thumbs.forEach(t => t.classList.remove('active'));
+  thumb.classList.add('active');
+  thumb.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' });
+  state.selectedFile = entry;
+  state.selectedItems.clear();
+  state.selectedItems.add(entry.fullPath);
+  state.focusedIdx = newIdx;
+
+  if (!qlOverlay.classList.contains('hidden')) {
+    openQuickLook(entry);
+  } else {
+    showGalleryHero(entry);
+  }
+  updateStatus();
 }
 
 function showGalleryHero(entry) {
@@ -4511,29 +4615,46 @@ async function runSmartScan(type, label) {
   if (!state.currentPath) return;
   const scanJob = ++_searchJobId;
   const scanDir = state.currentPath;
-  const listEl = document.getElementById('file-list');
-  if (listEl) {
-    listEl.innerHTML = `
-      <div class="empty-state" style="display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;text-align:center;padding:30px;">
-        <div class="es-icon" style="font-size:48px;margin-bottom:12px;">🔍</div>
-        <h2 style="font-size:15px;font-weight:600;color:var(--t1);">${escapeHTML(t('scanningDisk'))}</h2>
-        <p style="color:var(--t2);font-size:12px;margin-top:4px;">${escapeHTML(label)}</p>
-      </div>
-    `;
+  if (state.viewMode === 'gallery') {
+    const heroPrev = document.getElementById('gallery-hero-preview');
+    const heroMeta = document.getElementById('gallery-hero-meta');
+    if (heroPrev) {
+      heroPrev.innerHTML = `<div style="text-align:center;color:var(--t2);"><div style="font-size:40px;margin-bottom:8px;">🔍</div><div style="font-size:14px;font-weight:600;color:var(--t1);">${escapeHTML(t('scanningDisk'))}</div><div style="font-size:12px;margin-top:4px;">${escapeHTML(label)}</div></div>`;
+    }
+    if (heroMeta) heroMeta.innerHTML = '';
+  } else {
+    const listEl = document.getElementById('file-list');
+    if (listEl) {
+      listEl.innerHTML = `
+        <div class="empty-state" style="display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;text-align:center;padding:30px;">
+          <div class="es-icon" style="font-size:48px;margin-bottom:12px;">🔍</div>
+          <h2 style="font-size:15px;font-weight:600;color:var(--t1);">${escapeHTML(t('scanningDisk'))}</h2>
+          <p style="color:var(--t2);font-size:12px;margin-top:4px;">${escapeHTML(label)}</p>
+        </div>
+      `;
+    }
   }
   const results = await window.api.smartScan(scanDir, type);
   if (scanJob !== _searchJobId || state.currentPath !== scanDir) return;
-  state.searchResults = (results && !results.error) ? results : [];
+  if (results && results.error) {
+    showToast(`${t('errorPrefix')}: ${results.error}`, 'error');
+    state.searchResults = [];
+  } else {
+    state.searchResults = Array.isArray(results) ? results : [];
+  }
   state.searchQuery = label;
-  rerenderTree();
+  rerenderActiveView();
   updateStatus();
 }
 
 async function cleanDsStoreAction() {
   closeCommandPalette();
+  if (!state.currentPath) return;
   if (confirm(tf('confirmCleanDsStore', { path: state.currentPath }))) {
     const res = await window.api.cleanDsStore(state.currentPath);
-    if (res && res.success) {
+    if (res?.error) {
+      showToast(`${t('errorPrefix')}: ${res.error}`, 'error');
+    } else if (res && res.count > 0) {
       showToast(tf('toastDsStoreCleaned', { n: res.count }), 'success');
       await reloadCurrentDir();
     } else {
@@ -4544,6 +4665,7 @@ async function cleanDsStoreAction() {
 
 async function openDiskAnalyzer() {
   closeCommandPalette();
+  if (!state.currentPath) return;
   const overlay = document.getElementById('disk-analyzer-overlay');
   const body = document.getElementById('disk-analyzer-body');
   if (!overlay || !body) return;
@@ -4910,6 +5032,7 @@ function renderDuplicatesBody() {
       }
     });
     if (!toTrash.length) return;
+    if (!confirm(tf('dupConfirmCleanAll', { n: toTrash.length }))) return;
 
     const btn = document.getElementById('dup-btn-clean-all');
     _dupBusy = true;
@@ -5186,12 +5309,6 @@ async function openContentSearchResult(item) {
   });
 
   input?.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') {
-      e.preventDefault();
-      e.stopPropagation();
-      closeContentSearchModal();
-      return;
-    }
     if (e.key === 'ArrowDown') {
       e.preventDefault();
       setContentSearchSelection(_csSelectedIdx + 1, true);
@@ -5216,6 +5333,7 @@ async function openContentSearchResult(item) {
 })();
 
 async function createNewFolderAction() {
+  if (!state.currentPath) return;
   const p = window.api.pathJoin(state.currentPath, state.lang === 'en' ? 'New_Folder' : 'Nueva_Carpeta');
   const res = await window.api.createFolder(p);
   if (res && res.error) showToast(`${t('errorPrefix')}: ${res.error}`, 'error');
@@ -5223,6 +5341,7 @@ async function createNewFolderAction() {
 }
 
 async function createNewTextFileAction() {
+  if (!state.currentPath) return;
   const p = window.api.pathJoin(state.currentPath, state.lang === 'en' ? 'New_File.txt' : 'Nuevo_Archivo.txt');
   const res = await window.api.createFile(p);
   if (res && res.error) showToast(`${t('errorPrefix')}: ${res.error}`, 'error');
@@ -5363,49 +5482,115 @@ async function applyBatchRename() {
 /* ═══════════════════════════════════════════════════════════════════════════
    KEYBOARD SHORTCUTS
    ═══════════════════════════════════════════════════════════════════════════ */
+function isAnyModalOpen() {
+  const modalIds = [
+    'conflict-overlay',
+    'settings-panel',
+    'disk-analyzer-overlay',
+    'batch-rename-overlay',
+    'cmd-palette-overlay',
+    'duplicates-overlay',
+    'content-search-overlay',
+  ];
+  return modalIds.some((id) => {
+    const el = document.getElementById(id);
+    return Boolean(el && !el.classList.contains('hidden'));
+  });
+}
+
 document.addEventListener('keydown',(e)=>{
   const isCmd = e.metaKey || e.ctrlKey;
 
-  // Conflict modal Escape takes precedence
-  const conflictOverlay = document.getElementById('conflict-overlay');
-  if (e.key === 'Escape' && conflictOverlay && !conflictOverlay.classList.contains('hidden')) {
-    e.preventDefault(); e.stopPropagation();
-    closeConflictModal(null);
+  // Ordered topmost-only Escape stack
+  if (e.key === 'Escape') {
+    const conflictOverlay = document.getElementById('conflict-overlay');
+    if (conflictOverlay && !conflictOverlay.classList.contains('hidden')) {
+      e.preventDefault(); e.stopPropagation();
+      closeConflictModal(null);
+      return;
+    }
+    const cmdOverlay = document.getElementById('cmd-palette-overlay');
+    if (cmdOverlay && !cmdOverlay.classList.contains('hidden')) {
+      e.preventDefault(); e.stopPropagation();
+      closeCommandPalette();
+      return;
+    }
+    const dupOverlay = document.getElementById('duplicates-overlay');
+    if (dupOverlay && !dupOverlay.classList.contains('hidden')) {
+      e.preventDefault(); e.stopPropagation();
+      closeDuplicatesModal();
+      return;
+    }
+    const csOverlay = document.getElementById('content-search-overlay');
+    if (csOverlay && !csOverlay.classList.contains('hidden')) {
+      e.preventDefault(); e.stopPropagation();
+      closeContentSearchModal();
+      return;
+    }
+    const batchOverlay = document.getElementById('batch-rename-overlay');
+    if (batchOverlay && !batchOverlay.classList.contains('hidden')) {
+      e.preventDefault(); e.stopPropagation();
+      closeBatchRename();
+      return;
+    }
+    const diskOverlay = document.getElementById('disk-analyzer-overlay');
+    if (diskOverlay && !diskOverlay.classList.contains('hidden')) {
+      e.preventDefault(); e.stopPropagation();
+      diskOverlay.classList.add('hidden');
+      return;
+    }
+    if (qlOverlay && !qlOverlay.classList.contains('hidden')) {
+      e.preventDefault(); e.stopPropagation();
+      closeQuickLook();
+      return;
+    }
+    const settingsPanel = document.getElementById('settings-panel');
+    if (settingsPanel && !settingsPanel.classList.contains('hidden')) {
+      e.preventDefault(); e.stopPropagation();
+      closeSettings();
+      return;
+    }
+    const fPopover = document.getElementById('filter-popover');
+    if (fPopover && !fPopover.classList.contains('hidden')) {
+      e.preventDefault(); e.stopPropagation();
+      closeFilterPopover();
+      return;
+    }
+    if (document.getElementById('ctx-menu')) {
+      e.preventDefault(); e.stopPropagation();
+      removeCtx();
+      return;
+    }
+    const isSearchOpen = Boolean(
+      (searchWrap && !searchWrap.classList.contains('search-collapsed')) ||
+      (searchInput && (searchInput.value || document.activeElement === searchInput)) ||
+      state.searchQuery
+    );
+    if (isSearchOpen) {
+      e.preventDefault(); e.stopPropagation();
+      const hadSearchState = Boolean(state.searchQuery || state.searchResults);
+      clearSearch();
+      searchInput?.blur();
+      if (hadSearchState) rerenderActiveView();
+      return;
+    }
     return;
   }
 
-  // Duplicate Finder / Content Search sheet Escape
-  const dupOverlay = document.getElementById('duplicates-overlay');
-  if (e.key === 'Escape' && dupOverlay && !dupOverlay.classList.contains('hidden')) {
-    e.preventDefault(); e.stopPropagation();
-    closeDuplicatesModal();
-    return;
-  }
-  const csOverlay = document.getElementById('content-search-overlay');
-  if (e.key === 'Escape' && csOverlay && !csOverlay.classList.contains('hidden')) {
-    e.preventDefault(); e.stopPropagation();
-    closeContentSearchModal();
-    return;
-  }
+  // Block all workspace/file-list shortcuts while any modal is visible
+  if (isAnyModalOpen()) return;
 
   // Global saves and Full-Text Content Search (⌘⇧F) work even from inputs/textareas
   if(isCmd&&e.key==='s'){e.preventDefault(); e.stopPropagation();state.editorSaveFn?.();return;}
   if(isCmd&&e.shiftKey&&e.key.toLowerCase()==='f'){e.preventDefault(); e.stopPropagation();openContentSearchModal();return;}
 
-  if(e.target.tagName==='INPUT'||e.target.tagName==='TEXTAREA') {
-    if (e.key === 'Escape') {
-      closeCommandPalette();
-      closeBatchRename();
-      closeContentSearchModal();
-      closeDuplicatesModal();
-    }
+  if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') {
     return;
   }
 
-  // Do not run file-list shortcuts while sheet modals are open
-  if ((dupOverlay && !dupOverlay.classList.contains('hidden')) || (csOverlay && !csOverlay.classList.contains('hidden'))) {
-    return;
-  }
+  const isInteractiveTarget = Boolean(
+    e.target instanceof Element && e.target.closest('button, select, input, textarea, [role="button"]')
+  );
 
   if(isCmd&&e.shiftKey&&(e.key==='.'||e.code==='Period')){e.preventDefault(); e.stopPropagation();toggleHiddenFiles();return;}
   if(isCmd&&e.shiftKey&&e.key.toLowerCase()==='t'){e.preventDefault(); e.stopPropagation();reopenClosedTab();return;}
@@ -5438,9 +5623,10 @@ document.addEventListener('keydown',(e)=>{
   if(isCmd && e.key === '3'){ e.preventDefault(); setView('gallery'); return; }
 
   if(isCmd&&e.key.toLowerCase()==='z'){e.preventDefault(); e.stopPropagation();performUndo();return;}
-  if(isCmd&&e.key.toLowerCase()==='n'){e.preventDefault(); e.stopPropagation();window.api.newWindow(state.currentPath);return;}
+  if(isCmd&&e.shiftKey&&e.key.toLowerCase()==='n'){e.preventDefault(); e.stopPropagation();createNewFolderAction();return;}
+  if(isCmd&&!e.shiftKey&&e.key.toLowerCase()==='n'){e.preventDefault(); e.stopPropagation();window.api.newWindow(state.currentPath);return;}
   if(isCmd&&!e.shiftKey&&e.key.toLowerCase()==='f'){e.preventDefault(); e.stopPropagation();searchWrap.classList.remove('search-collapsed');searchInput.focus();return;}
-  if(isCmd&&(e.key.toLowerCase()==='o'||e.key==='ArrowDown')&&state.selectedFile){
+  if(isCmd&&e.key.toLowerCase()==='o'&&state.selectedFile){
     e.preventDefault(); e.stopPropagation();
     if(state.selectedFile.isDir){ navigateTo(state.selectedFile.fullPath); }
     else { window.api.openFile(state.selectedFile.fullPath); }
@@ -5451,12 +5637,21 @@ document.addEventListener('keydown',(e)=>{
   if(isCmd&&e.key.toLowerCase()==='a'){
     e.preventDefault(); e.stopPropagation();
     state.selectedItems.clear();
-    state.treeItems.forEach(item => state.selectedItems.add(item.entry.fullPath));
-    if(state.treeItems.length) {
-      state.selectedFile = state.treeItems[state.treeItems.length - 1].entry;
-      state.focusedIdx = state.treeItems.length - 1;
+    if (state.viewMode === 'gallery') {
+      _galleryEntries.forEach(entry => state.selectedItems.add(entry.fullPath));
+      if (_galleryEntries.length) {
+        state.selectedFile = _galleryEntries[_galleryEntries.length - 1];
+        state.focusedIdx = _galleryEntries.length - 1;
+      }
+      updateStatus();
+    } else {
+      state.treeItems.forEach(item => state.selectedItems.add(item.entry.fullPath));
+      if(state.treeItems.length) {
+        state.selectedFile = state.treeItems[state.treeItems.length - 1].entry;
+        state.focusedIdx = state.treeItems.length - 1;
+      }
+      rerenderTree();
     }
-    rerenderTree();
     return;
   }
 
@@ -5532,6 +5727,11 @@ document.addEventListener('keydown',(e)=>{
     return;
   }
 
+  // Do not hijack Space/Enter/arrow keys when focus is on an interactive control
+  if (isInteractiveTarget && (e.key === ' ' || e.key === 'Enter' || e.key.startsWith('Arrow'))) {
+    return;
+  }
+
   // Cmd+Up/Down
   if(isCmd&&e.key==='ArrowDown'&&state.selectedFile){
     e.preventDefault(); e.stopPropagation();
@@ -5541,12 +5741,13 @@ document.addEventListener('keydown',(e)=>{
   }
   if(isCmd&&e.key==='ArrowUp'){
     e.preventDefault(); e.stopPropagation();
-    if(state.currentPath&&state.currentPath!=='/') navigateTo(state.currentPath.split('/').slice(0,-1).join('/')||'/');
+    if(state.currentPath&&state.currentPath!=='/') navigateTo(window.api.dirname(state.currentPath));
     return;
   }
 
   if(e.key==='ArrowDown'){
     e.preventDefault(); e.stopPropagation();
+    if (state.viewMode === 'gallery') { moveGallerySelection(+1); return; }
     let jump = 1;
     if(state.viewMode==='grid'){
       const items=document.querySelectorAll('#file-list .file-item');
@@ -5557,6 +5758,7 @@ document.addEventListener('keydown',(e)=>{
   }
   if(e.key==='ArrowUp'){
     e.preventDefault(); e.stopPropagation();
+    if (state.viewMode === 'gallery') { moveGallerySelection(-1); return; }
     let jump = -1;
     if(state.viewMode==='grid'){
       const items=document.querySelectorAll('#file-list .file-item');
@@ -5567,6 +5769,7 @@ document.addEventListener('keydown',(e)=>{
   }
   if(e.key==='ArrowRight'){
     e.preventDefault(); e.stopPropagation();
+    if (state.viewMode === 'gallery') { moveGallerySelection(+1); return; }
     if(state.viewMode==='grid'){ moveSelection(+1); return; }
     if(state.selectedFile?.isDir){
       const item=state.treeItems.find(t=>t.entry.fullPath===state.selectedFile.fullPath);
@@ -5576,19 +5779,19 @@ document.addEventListener('keydown',(e)=>{
   }
   if(e.key==='ArrowLeft'){
     e.preventDefault(); e.stopPropagation();
+    if (state.viewMode === 'gallery') { moveGallerySelection(-1); return; }
     if(state.viewMode==='grid'){ moveSelection(-1); return; }
     if(state.selectedFile?.isDir){
       const item=state.treeItems.find(t=>t.entry.fullPath===state.selectedFile.fullPath);
       if(item?.expanded){toggleFolder(item,document.getElementById('file-list'));return;}
     }
-    if(state.currentPath&&state.currentPath!=='/') navigateTo(state.currentPath.split('/').slice(0,-1).join('/')||'/');
+    if(state.currentPath&&state.currentPath!=='/') navigateTo(window.api.dirname(state.currentPath));
     return;
   }
 
   if(e.key===' '){e.preventDefault(); e.stopPropagation();if(!qlOverlay.classList.contains('hidden')){closeQuickLook();}else if(state.selectedFile&&!state.selectedFile.isDir){openQuickLook(state.selectedFile);}return;}
   if(e.key==='Enter'&&state.selectedFile&&!state.renaming){e.preventDefault(); e.stopPropagation();startRename(state.selectedFile);return;}
-  if(e.key==='Escape'){closeConflictModal(null);closeDuplicatesModal();closeContentSearchModal();closeQuickLook();closeSettings();closeCommandPalette();closeBatchRename();document.getElementById('disk-analyzer-overlay')?.classList.add('hidden');return;}
-  if((e.key==='Backspace'||e.key==='Delete')&&!state.renaming&&qlOverlay.classList.contains('hidden')){if(state.currentPath&&state.currentPath!=='/')navigateTo(state.currentPath.split('/').slice(0,-1).join('/')||'/');}
+  if((e.key==='Backspace'||e.key==='Delete')&&!state.renaming&&qlOverlay.classList.contains('hidden')){if(state.currentPath&&state.currentPath!=='/')navigateTo(window.api.dirname(state.currentPath));}
 });
 
 /* ═══════════════════════════════════════════════════════════════════════════
@@ -5738,10 +5941,89 @@ document.addEventListener('mouseup',()=>{
   }
 });
 
-const originalApi = { rename: window.api.rename, move: window.api.move, copy: window.api.copy, delete: window.api.delete };
-window.api.rename = async (oldPath, newPath) => {
-  const res = await originalApi.rename(oldPath, newPath);
-  if (res && res.success) pushUndo('rename', { oldPath, newPath: res.newPath || newPath });
+function migratePathMetadata(oldPath, newPath) {
+  if (!oldPath || !newPath || oldPath === newPath) return;
+  const oldPrefix = oldPath.endsWith('/') ? oldPath : oldPath + '/';
+  let tagsChanged = false;
+  for (const [k, v] of Object.entries(state.fileTags)) {
+    if (k === oldPath || k.startsWith(oldPrefix)) {
+      const migrated = k === oldPath ? newPath : newPath + k.slice(oldPath.length);
+      delete state.fileTags[k];
+      state.fileTags[migrated] = v;
+      tagsChanged = true;
+    }
+  }
+  if (tagsChanged) saveSettings();
+
+  let stackChanged = false;
+  for (const p of Array.from(dropStackPaths)) {
+    if (p === oldPath || p.startsWith(oldPrefix)) {
+      const migrated = p === oldPath ? newPath : newPath + p.slice(oldPath.length);
+      dropStackPaths.delete(p);
+      dropStackPaths.add(migrated);
+      stackChanged = true;
+    }
+  }
+  if (stackChanged) updateDropStack();
+
+  if (state.selectedFile?.fullPath === oldPath) {
+    state.selectedFile = {
+      ...state.selectedFile,
+      fullPath: newPath,
+      name: window.api.basename(newPath) || state.selectedFile.name,
+    };
+  } else if (state.selectedFile?.fullPath?.startsWith(oldPrefix)) {
+    state.selectedFile = {
+      ...state.selectedFile,
+      fullPath: newPath + state.selectedFile.fullPath.slice(oldPath.length),
+    };
+  }
+}
+
+function removePathMetadata(paths) {
+  const list = (Array.isArray(paths) ? paths : [paths]).filter(Boolean);
+  if (!list.length) return;
+  const prefixes = list.map((p) => (p.endsWith('/') ? p : p + '/'));
+  const matches = (candidate) => list.some((p, i) => candidate === p || candidate.startsWith(prefixes[i]));
+
+  let tagsChanged = false;
+  for (const k of Object.keys(state.fileTags)) {
+    if (matches(k)) {
+      delete state.fileTags[k];
+      tagsChanged = true;
+    }
+  }
+  if (tagsChanged) saveSettings();
+
+  let stackChanged = false;
+  for (const p of Array.from(dropStackPaths)) {
+    if (matches(p)) {
+      dropStackPaths.delete(p);
+      stackChanged = true;
+    }
+  }
+  if (stackChanged) updateDropStack();
+
+  if (state.selectedFile && matches(state.selectedFile.fullPath)) {
+    state.selectedFile = null;
+    hidePreview();
+  }
+}
+
+const originalApi = {
+  rename: window.api.rename,
+  move: window.api.move,
+  copy: window.api.copy,
+  delete: window.api.delete,
+  trashItem: window.api.trashItem,
+};
+window.api.rename = async (oldPath, newName) => {
+  const res = await originalApi.rename(oldPath, newName);
+  if (res && res.success) {
+    const resolvedNewPath = res.newPath || window.api.pathJoin(window.api.dirname(oldPath), newName);
+    migratePathMetadata(oldPath, resolvedNewPath);
+    pushUndo('rename', { oldPath, newPath: resolvedNewPath });
+  }
   return res;
 };
 window.api.move = async (srcs, destDir, conflictPolicy) => {
@@ -5761,7 +6043,14 @@ window.api.copy = async (srcs, destDir, conflictPolicy) => {
   return res;
 };
 window.api.delete = async (srcs) => {
-  return await originalApi.delete(srcs);
+  const res = await originalApi.delete(srcs);
+  if (res && !res.error) removePathMetadata(srcs);
+  return res;
+};
+window.api.trashItem = async (srcs) => {
+  const res = await originalApi.trashItem(srcs);
+  if (res && !res.error) removePathMetadata(srcs);
+  return res;
 };
 
 // Smart filters & tag filter dots inside quiet popover
@@ -5797,10 +6086,6 @@ document.addEventListener('click', (e) => {
   if (!e.target.closest('#filter-menu-wrap')) closeFilterPopover();
 });
 
-document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape') closeFilterPopover();
-});
-
 document.querySelectorAll('.smart-filter').forEach(btn => {
   btn.addEventListener('click', (e) => {
     e.preventDefault(); e.stopPropagation();
@@ -5815,7 +6100,7 @@ document.querySelectorAll('.smart-filter').forEach(btn => {
     }
     syncFilterIndicator();
     closeFilterPopover();
-    rerenderTree();
+    rerenderActiveView();
   });
 });
 
@@ -5833,7 +6118,7 @@ document.querySelectorAll('.tag-filter-dot').forEach(btn => {
     }
     syncFilterIndicator();
     closeFilterPopover();
-    rerenderTree();
+    rerenderActiveView();
   });
 });
 
@@ -6258,7 +6543,7 @@ window.api.onContextAction && window.api.onContextAction(async (action) => {
       else state.fileTags[p] = color;
     });
     saveSettings();
-    rerenderTree();
+    rerenderActiveView();
     showToast(color === 'none' ? t('toastTagCleared') : tf('toastTagApplied', { tag: t('tag_' + color) }), 'info');
     return;
   }

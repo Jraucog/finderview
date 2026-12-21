@@ -7,12 +7,35 @@ pub mod tools;
 pub mod watcher;
 
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Mutex;
 use tauri::menu::{MenuBuilder, MenuItemBuilder, PredefinedMenuItem, SubmenuBuilder};
 use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 use tauri_plugin_clipboard_manager::ClipboardExt;
 use tauri_plugin_dialog::DialogExt;
 
 static WINDOW_COUNTER: AtomicU64 = AtomicU64::new(1);
+
+#[derive(Default)]
+pub struct LastContextWindow(Mutex<Option<String>>);
+
+impl LastContextWindow {
+    pub fn set(&self, label: String) {
+        let mut guard = self.0.lock().unwrap_or_else(|p| p.into_inner());
+        *guard = Some(label);
+    }
+
+    pub fn take(&self) -> Option<String> {
+        let mut guard = self.0.lock().unwrap_or_else(|p| p.into_inner());
+        guard.take()
+    }
+
+    pub fn clear_if_matches(&self, label: &str) {
+        let mut guard = self.0.lock().unwrap_or_else(|p| p.into_inner());
+        if guard.as_deref() == Some(label) {
+            *guard = None;
+        }
+    }
+}
 
 #[tauri::command]
 async fn open_folder_dialog(app: AppHandle) -> Result<Option<String>, String> {
@@ -96,15 +119,29 @@ fn encode_uri_component(input: &str) -> String {
     out
 }
 
-fn emit_to_focused_window(app: &AppHandle, event_name: &str, payload: &str) {
-    let target = app
-        .webview_windows()
+fn find_focused_window(app: &AppHandle) -> Option<WebviewWindow> {
+    app.webview_windows()
         .into_values()
-        .find(|w| w.is_focused().unwrap_or(false));
+        .find(|w| w.is_focused().unwrap_or(false))
+}
+
+fn emit_to_context_window(app: &AppHandle, event_name: &str, payload: &str) {
+    let origin_label = app
+        .try_state::<LastContextWindow>()
+        .and_then(|state| state.take());
+    let target = origin_label
+        .as_deref()
+        .and_then(|label| app.get_webview_window(label))
+        .or_else(|| find_focused_window(app));
     if let Some(win) = target {
         let _ = win.emit(event_name, payload);
-    } else {
-        let _ = app.emit(event_name, payload);
+    }
+}
+
+fn emit_to_focused_or_main_window(app: &AppHandle, event_name: &str, payload: &str) {
+    let target = find_focused_window(app).or_else(|| app.get_webview_window("main"));
+    if let Some(win) = target {
+        let _ = win.emit(event_name, payload);
     }
 }
 
@@ -186,24 +223,32 @@ pub fn run() {
         .setup(|app| {
             app.manage(watcher::WatcherHandle::default());
             app.manage(tools::FolderSizeCache::default());
+            app.manage(LastContextWindow::default());
             let menu = build_app_menu(app)?;
             app.set_menu(menu)?;
             Ok(())
         })
+        .on_window_event(|window, event| {
+            if let tauri::WindowEvent::Destroyed = event {
+                let label = window.label();
+                if let Some(watchers) = window.try_state::<watcher::WatcherHandle>() {
+                    watcher::remove_watcher_for_window(&watchers, label);
+                }
+                if let Some(last_ctx) = window.try_state::<LastContextWindow>() {
+                    last_ctx.clear_if_matches(label);
+                }
+            }
+        })
         .on_menu_event(|app, event| {
             let id = event.id().as_ref();
             if id == "app:close-window" {
-                if let Some(win) = app
-                    .webview_windows()
-                    .into_values()
-                    .find(|w| w.is_focused().unwrap_or(false))
-                {
+                if let Some(win) = find_focused_window(app) {
                     let _ = win.close();
                 }
             } else if let Some(action) = id.strip_prefix("ctx:") {
-                emit_to_focused_window(app, "context-menu-action", action);
+                emit_to_context_window(app, "context-menu-action", action);
             } else if let Some(action) = id.strip_prefix("app:") {
-                emit_to_focused_window(app, "app-menu-action", action);
+                emit_to_focused_or_main_window(app, "app-menu-action", action);
             }
         })
         .invoke_handler(tauri::generate_handler![
@@ -251,4 +296,24 @@ pub fn run() {
         ])
         .run(tauri::generate_context!())
         .expect("error while running FinderView Tauri application");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn last_context_window_tracks_and_clears_origin_label() {
+        let state = LastContextWindow::default();
+        assert_eq!(state.take(), None);
+
+        state.set("win-2".to_string());
+        state.clear_if_matches("win-1");
+        assert_eq!(state.take().as_deref(), Some("win-2"));
+        assert_eq!(state.take(), None);
+
+        state.set("win-3".to_string());
+        state.clear_if_matches("win-3");
+        assert_eq!(state.take(), None);
+    }
 }

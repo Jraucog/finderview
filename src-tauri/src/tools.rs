@@ -366,7 +366,11 @@ pub fn content_search_sync(
     let mut matches: Vec<ContentMatch> = candidates
         .into_par_iter()
         .filter_map(|cand| {
-            let bytes = fs::read(&cand.path).ok()?;
+            let file = File::open(&cand.path).ok()?;
+            let mut bytes = Vec::with_capacity(cand.size.min(MAX_CONTENT_FILE_BYTES) as usize);
+            file.take(MAX_CONTENT_FILE_BYTES)
+                .read_to_end(&mut bytes)
+                .ok()?;
             if bytes.contains(&0) {
                 return None;
             }

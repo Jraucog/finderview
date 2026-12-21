@@ -22,6 +22,13 @@ pub struct WatcherState {
 
 pub type WatcherHandle = Mutex<HashMap<String, WatcherState>>;
 
+pub fn remove_watcher_for_window(state: &WatcherHandle, label: &str) -> bool {
+    let mut guard = state
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    guard.remove(label).is_some()
+}
+
 pub(crate) fn is_relevant_event(kind: &EventKind) -> bool {
     !matches!(kind, EventKind::Access(_))
 }
@@ -166,5 +173,55 @@ mod tests {
         };
         let json = serde_json::to_value(&payload).unwrap();
         assert_eq!(json["dirPath"], "/Users/test/Downloads");
+    }
+
+    #[test]
+    fn remove_watcher_for_window_drops_only_target_label() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let (tx1, rx1) = mpsc::channel::<()>();
+        let (tx2, rx2) = mpsc::channel::<()>();
+
+        let mut w1 = RecommendedWatcher::new(
+            move |_res: notify::Result<Event>| {
+                let _ = tx1.send(());
+            },
+            Config::default(),
+        )
+        .unwrap();
+        w1.watch(dir.path(), RecursiveMode::NonRecursive).unwrap();
+
+        let mut w2 = RecommendedWatcher::new(
+            move |_res: notify::Result<Event>| {
+                let _ = tx2.send(());
+            },
+            Config::default(),
+        )
+        .unwrap();
+        w2.watch(dir.path(), RecursiveMode::NonRecursive).unwrap();
+
+        let handle = WatcherHandle::default();
+        {
+            let mut guard = handle.lock().unwrap();
+            guard.insert(
+                "win-1".to_string(),
+                WatcherState {
+                    _watcher: w1,
+                    dir_path: dir.path().to_string_lossy().into_owned(),
+                },
+            );
+            guard.insert(
+                "win-2".to_string(),
+                WatcherState {
+                    _watcher: w2,
+                    dir_path: dir.path().to_string_lossy().into_owned(),
+                },
+            );
+        }
+
+        assert!(remove_watcher_for_window(&handle, "win-1"));
+        assert!(!remove_watcher_for_window(&handle, "win-1"));
+        assert_eq!(rx1.try_recv(), Err(mpsc::TryRecvError::Disconnected));
+        assert_eq!(rx2.try_recv(), Err(mpsc::TryRecvError::Empty));
+        assert!(handle.lock().unwrap().contains_key("win-2"));
     }
 }

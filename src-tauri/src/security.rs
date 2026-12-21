@@ -45,7 +45,7 @@ pub fn is_protected_system_path(raw_path: &str) -> bool {
         return true;
     }
 
-    let protected_static: [&str; 12] = [
+    let protected_static: [&str; 14] = [
         "/",
         "/System",
         "/Library",
@@ -57,6 +57,8 @@ pub fn is_protected_system_path(raw_path: &str) -> bool {
         "/var",
         "/private",
         "/private/etc",
+        "/private/var",
+        "/Users",
         "/Volumes",
     ];
 
@@ -110,6 +112,15 @@ mod tests {
         assert!(is_protected_system_path("/System/.."));
         assert!(is_protected_system_path(""));
         assert!(is_protected_system_path("/tmp/foo\0bar"));
+    }
+
+    #[test]
+    fn protects_var_private_var_and_users_roots() {
+        assert!(is_protected_system_path("/var"));
+        assert!(is_protected_system_path("/private/var"));
+        assert!(is_protected_system_path("/Users"));
+        assert!(is_protected_system_path("/Users/"));
+        assert!(is_protected_system_path("/private/var/"));
     }
 
     #[test]

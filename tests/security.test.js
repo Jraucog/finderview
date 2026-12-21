@@ -99,7 +99,7 @@ describe('FinderView Rust + Tauri v2 Security Audit Test Suite', () => {
         assert.doesNotMatch(content, /Command::new\(\s*"(sh|bash|zsh)"\s*\)/, `${name} must never spawn a raw shell`);
       }
       const macosRs = fs.readFileSync(path.join(RUST_SRC_DIR, 'macos.rs'), 'utf-8');
-      assert.match(macosRs, /Command::new\("open"\)/, 'open launcher must use parameterized Command::new("open")');
+      assert.match(macosRs, /(?:Command::new|run_reaped_command)\("open"/, 'open launcher must use parameterized Command::new("open") or run_reaped_command("open")');
       assert.match(macosRs, /Command::new\("ditto"\)/, 'ditto compressor must use parameterized Command::new("ditto")');
     });
   });

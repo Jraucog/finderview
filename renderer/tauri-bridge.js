@@ -81,8 +81,18 @@
     // ── Media Protocol & Path Helpers ──
     toMediaUrl,
     pathJoin:      (...args)                   => args.join('/').replace(/\/+/g, '/'),
-    basename:      (p)                         => String(p || '').split('/').pop() || '',
-    dirname:       (p)                         => { const parts = String(p || '').split('/'); parts.pop(); return parts.join('/') || '/'; },
+    basename:      (p)                         => {
+      const clean = String(p || '').replace(/\/+$/, '');
+      if (!clean) return '';
+      return clean.split('/').pop() || '';
+    },
+    dirname:       (p)                         => {
+      const clean = String(p || '').replace(/\/+$/, '');
+      if (!clean || !clean.includes('/')) return '/';
+      const parts = clean.split('/');
+      parts.pop();
+      return parts.join('/') || '/';
+    },
 
     // ── Windows & Native Menus ──
     newWindow:     (startPath)                 => invoke('new_window', { startPath: startPath || null }).catch(() => {}),

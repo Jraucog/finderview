@@ -363,69 +363,82 @@ pub async fn fs_trash_item(file_paths: Vec<String>) -> Result<SuccessResult, Str
     .map_err(|e| e.to_string())?
 }
 
-#[tauri::command]
-pub fn fs_open_trash() -> Result<SuccessResult, String> {
-    Command::new("osascript")
-        .args([
-            "-e",
-            "tell application \"Finder\" to open trash",
-            "-e",
-            "tell application \"Finder\" to activate",
-        ])
-        .spawn()
+fn run_reaped_command(program: &str, args: &[&str]) -> Result<SuccessResult, String> {
+    let output = Command::new(program)
+        .args(args)
+        .output()
         .map_err(|e| e.to_string())?;
+
+    if !output.status.success() {
+        let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
+        let msg = if !stderr.is_empty() {
+            stderr
+        } else {
+            let stdout = String::from_utf8_lossy(&output.stdout).trim().to_string();
+            if !stdout.is_empty() {
+                stdout
+            } else {
+                format!("{program} exited with status {}", output.status)
+            }
+        };
+        return Err(msg);
+    }
+
     Ok(SuccessResult { success: true })
 }
 
 #[tauri::command]
-pub async fn fs_empty_trash() -> Result<SuccessResult, String> {
+pub async fn fs_open_trash() -> Result<SuccessResult, String> {
     tauri::async_runtime::spawn_blocking(|| {
-        let output = Command::new("osascript")
-            .args(["-e", "tell application \"Finder\" to empty trash"])
-            .output()
-            .map_err(|e| e.to_string())?;
-
-        if !output.status.success() {
-            let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
-            let msg = if !stderr.is_empty() {
-                stderr
-            } else {
-                format!("osascript exited with status {}", output.status)
-            };
-            return Err(msg);
-        }
-
-        Ok(SuccessResult { success: true })
+        run_reaped_command(
+            "osascript",
+            &[
+                "-e",
+                "tell application \"Finder\" to open trash",
+                "-e",
+                "tell application \"Finder\" to activate",
+            ],
+        )
     })
     .await
     .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
-pub fn fs_open_file(file_path: String) -> Result<SuccessResult, String> {
-    Command::new("open")
-        .arg(&file_path)
-        .spawn()
-        .map_err(|e| e.to_string())?;
-    Ok(SuccessResult { success: true })
+pub async fn fs_empty_trash() -> Result<SuccessResult, String> {
+    tauri::async_runtime::spawn_blocking(|| {
+        run_reaped_command(
+            "osascript",
+            &["-e", "tell application \"Finder\" to empty trash"],
+        )
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
-pub fn fs_open_terminal(dir_path: String) -> Result<SuccessResult, String> {
-    Command::new("open")
-        .args(["-a", "Terminal", &dir_path])
-        .spawn()
-        .map_err(|e| e.to_string())?;
-    Ok(SuccessResult { success: true })
+pub async fn fs_open_file(file_path: String) -> Result<SuccessResult, String> {
+    tauri::async_runtime::spawn_blocking(move || run_reaped_command("open", &["--", &file_path]))
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
-pub fn fs_open_editor(file_path: String) -> Result<SuccessResult, String> {
-    Command::new("open")
-        .args(["-a", "Visual Studio Code", &file_path])
-        .spawn()
-        .map_err(|e| e.to_string())?;
-    Ok(SuccessResult { success: true })
+pub async fn fs_open_terminal(dir_path: String) -> Result<SuccessResult, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        run_reaped_command("open", &["-a", "Terminal", "--", &dir_path])
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn fs_open_editor(file_path: String) -> Result<SuccessResult, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        run_reaped_command("open", &["-a", "Visual Studio Code", "--", &file_path])
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 pub(crate) fn unique_zip_path(dir: &Path, base: &str) -> PathBuf {
@@ -481,6 +494,7 @@ pub async fn fs_compress_zip(source_paths: Vec<String>) -> Result<SuccessResult,
 pub fn show_context_menu(
     app: AppHandle,
     window: WebviewWindow,
+    last_ctx: tauri::State<'_, crate::LastContextWindow>,
     opts: ContextMenuOpts,
 ) -> Result<(), String> {
     let is_en = opts
@@ -706,7 +720,12 @@ pub fn show_context_menu(
         .build()
         .map_err(|e| e.to_string())?;
 
-    window.popup_menu(&menu).map_err(|e| e.to_string())
+    last_ctx.set(window.label().to_string());
+    let res = window.popup_menu(&menu).map_err(|e| e.to_string());
+    if res.is_err() {
+        last_ctx.clear_if_matches(window.label());
+    }
+    res
 }
 
 #[cfg(test)]
@@ -825,5 +844,15 @@ mod tests {
         fs::write(&p2, b"existing 1").unwrap();
         let p3 = unique_zip_path(dir.path(), "archive");
         assert_eq!(p3, dir.path().join("archive 2.zip"));
+    }
+
+    #[test]
+    fn run_reaped_command_reaps_and_treats_double_dash_as_end_of_options() {
+        let err = run_reaped_command("open", &["--", "-nonexistent_finderview_test"])
+            .expect_err("nonexistent path should fail cleanly");
+        assert!(
+            err.contains("does not exist"),
+            "expected file-not-found error instead of option parsing error, got: {err}"
+        );
     }
 }

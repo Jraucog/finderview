@@ -75,6 +75,9 @@ pub fn search_sync(dir_path: &str, query: &str) -> Vec<SearchEntry> {
         .max_depth(6)
         .into_iter()
         .filter_entry(|e| {
+            if e.depth() == 0 {
+                return true;
+            }
             let name = e.file_name().to_string_lossy();
             name != "node_modules" && name != ".git"
         });
@@ -122,6 +125,9 @@ pub fn smart_scan_sync(
         .max_depth(max_depth)
         .into_iter()
         .filter_entry(|e| {
+            if e.depth() == 0 {
+                return true;
+            }
             if !skip_dev_dirs {
                 return true;
             }
@@ -260,6 +266,9 @@ pub fn clean_ds_store_sync(dir_path: &str) -> CleanResult {
         .max_depth(6)
         .into_iter()
         .filter_entry(|e| {
+            if e.depth() == 0 {
+                return true;
+            }
             let name = e.file_name().to_string_lossy();
             name != ".git" && name != "node_modules"
         });
@@ -351,6 +360,9 @@ pub fn disk_breakdown_sync(dir_path: &str) -> DiskBreakdown {
         .max_depth(6)
         .into_iter()
         .filter_entry(|e| {
+            if e.depth() == 0 {
+                return true;
+            }
             let name = e.file_name().to_string_lossy();
             name != "node_modules" && name != ".git"
         });
@@ -495,5 +507,39 @@ mod tests {
         assert_eq!(bd.categories.images.size, 100);
         assert_eq!(bd.categories.code.count, 1);
         assert_eq!(bd.categories.archives.count, 1);
+    }
+
+    #[test]
+    fn scans_inside_node_modules_and_git_when_targeted_directly() {
+        let dir = TempDir::new().unwrap();
+        let nm = dir.path().join("node_modules");
+        let git = dir.path().join(".git");
+        fs::create_dir(&nm).unwrap();
+        fs::create_dir(&git).unwrap();
+        fs::write(nm.join("index.js"), b"export const ok = true;").unwrap();
+        fs::write(nm.join(".DS_Store"), b"junk").unwrap();
+        fs::write(git.join("config"), b"[core]").unwrap();
+
+        let search_nm = search_sync(nm.to_str().unwrap(), "index");
+        assert_eq!(search_nm.len(), 1);
+        assert_eq!(search_nm[0].name, "index.js");
+
+        let today_nm = smart_scan_sync(
+            nm.to_str().unwrap(),
+            "modified_today",
+            SmartScanOptions::default(),
+        );
+        assert!(today_nm.iter().any(|e| e.name == "index.js"));
+
+        let bd_nm = disk_breakdown_sync(nm.to_str().unwrap());
+        assert_eq!(bd_nm.file_count, 2);
+
+        let cleaned = clean_ds_store_sync(nm.to_str().unwrap());
+        assert_eq!(cleaned.count, 1);
+        assert!(!nm.join(".DS_Store").exists());
+
+        let search_git = search_sync(git.to_str().unwrap(), "config");
+        assert_eq!(search_git.len(), 1);
+        assert_eq!(search_git[0].name, "config");
     }
 }
