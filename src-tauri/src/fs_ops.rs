@@ -186,11 +186,18 @@ pub fn rename_sync(old_path: &str, new_name: &str) -> Result<RenameResult, Strin
         return Err("Acceso denegado a ruta protegida del sistema.".to_string());
     }
     let safe_name = sanitize_filename(new_name).map_err(|e| e.to_string())?;
-    let parent = Path::new(old_path)
+    let old = Path::new(old_path);
+    let parent = old
         .parent()
         .ok_or_else(|| "Ruta padre inválida.".to_string())?;
-    let new_path = parent.join(safe_name);
-    fs::rename(old_path, &new_path).map_err(|e| e.to_string())?;
+    let new_path = parent.join(&safe_name);
+    if path_exists_or_symlink(&new_path) && !same_path(old, &new_path) {
+        return Err(format!(
+            "Ya existe un elemento llamado '{}'.",
+            safe_name
+        ));
+    }
+    fs::rename(old, &new_path).map_err(|e| e.to_string())?;
     Ok(RenameResult {
         success: true,
         new_path: new_path.to_string_lossy().into_owned(),

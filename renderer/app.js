@@ -1165,7 +1165,7 @@ function initColResize(handle, colId, def, th) {
 function renderColHeaders() {
   const hdr = document.getElementById('col-headers');
   hdr.innerHTML = '';
-  if (state.viewMode === 'grid') return;
+  if (state.viewMode === 'grid' || state.viewMode === 'gallery') return;
 
   state.visibleCols.forEach((colId) => {
     const def = COL_DEFS.find(c => c.id === colId);
@@ -1912,7 +1912,11 @@ async function reloadCurrentDir(preserveSelection = false) {
         state.selectedFile = null;
       }
     }
-    rerenderTree();
+    if (state.viewMode === 'gallery') {
+      renderGalleryView(state.currentPath);
+    } else {
+      rerenderTree();
+    }
   }
 }
 
@@ -3139,6 +3143,8 @@ function hidePreview() {
 }
 
 async function showFolderPreview(entry) {
+  if (_previewAudio) { _previewAudio.pause(); _previewAudio.src = ''; _previewAudio = null; }
+  state.editorEntry = null; state.editorModified = false; state.editorSaveFn = null;
   const inner=document.getElementById('preview-inner');
   inner.innerHTML=`
     <div class="prev-thumb"><span class="prev-emoji">📂</span></div>
@@ -3174,6 +3180,7 @@ let _previewAudio = null;
 let _audioWasPlaying = false;
 
 async function showAudioPreview(entry) {
+  state.editorEntry = null; state.editorModified = false; state.editorSaveFn = null;
   const shouldAutoPlay = _previewAudio ? !_previewAudio.paused : _audioWasPlaying;
   if (_previewAudio) {
     _previewAudio.pause();
@@ -3370,6 +3377,7 @@ async function showAudioPreview(entry) {
 
 async function showFilePreview(entry) {
   if (_previewAudio) { _previewAudio.pause(); _previewAudio.src = ''; _previewAudio = null; }
+  state.editorEntry = null; state.editorModified = false; state.editorSaveFn = null;
   const inner=document.getElementById('preview-inner');
   const isImg=isImage(entry.name); const isVid=isVideo(entry.name);
   let thumbHTML=`<div class="prev-thumb"><span class="prev-emoji" id="prev-art-emoji">${fileIcon(entry.name,false)}</span></div>`;
@@ -3851,7 +3859,7 @@ function highlightCode(rawCode, ext) {
 /* ═══════════════════════════════════════════════════════════════════════════
    GALLERY VIEW MODE
    ═══════════════════════════════════════════════════════════════════════════ */
-function renderGalleryView(dirPath) {
+async function renderGalleryView(dirPath) {
   const gView = document.getElementById('gallery-view');
   const fList = document.getElementById('file-list');
   const heroPrev = document.getElementById('gallery-hero-preview');
@@ -3861,16 +3869,25 @@ function renderGalleryView(dirPath) {
   if (!gView || !fList) return;
   gView.classList.remove('hidden');
   fList.classList.add('hidden');
+  renderColHeaders();
+
+  if (dirPath) {
+    const res = await window.api.readdir(dirPath, state.showHidden);
+    if (res && !res.error) {
+      state.entries = res;
+      state.currentPath = dirPath;
+    }
+  }
 
   strip.innerHTML = '';
-  const mediaEntries = state.entries.filter(e => !e.isDir);
+  const mediaEntries = sortAndFilterEntries(state.entries).filter(e => !e.isDir);
   if (!mediaEntries.length) {
-    heroPrev.innerHTML = '<div style="color:var(--t3);font-size:13px;">No hay archivos multimedia en esta carpeta</div>';
+    heroPrev.innerHTML = `<div style="color:var(--t3);font-size:13px;">${escapeHTML(state.lang === 'en' ? 'No media files in this folder' : 'No hay archivos multimedia en esta carpeta')}</div>`;
     heroMeta.innerHTML = '';
     return;
   }
 
-  const activeEntry = state.selectedFile || mediaEntries[0];
+  const activeEntry = (state.selectedFile && mediaEntries.find(e => e.fullPath === state.selectedFile.fullPath)) || mediaEntries[0];
   showGalleryHero(activeEntry);
 
   mediaEntries.forEach(entry => {
@@ -5009,6 +5026,9 @@ async function applyBatchRename() {
   const numStart = parseInt(document.getElementById('brm-num-start')?.value, 10) || 1;
   const numDigits = parseInt(document.getElementById('brm-num-digits')?.value, 10) || 2;
 
+  const plan = [];
+  const seenTargets = new Set();
+
   for (let idx = 0; idx < batchRenameFiles.length; idx++) {
     const fullPath = batchRenameFiles[idx];
     const oldName = fullPath.split('/').pop();
@@ -5028,9 +5048,29 @@ async function applyBatchRename() {
       newName = `${numBase} ${numStr}${ext}`;
     }
 
-    if (newName && newName !== oldName) {
-      await window.api.rename(fullPath, newName);
+    const parentDir = window.api.dirname(fullPath);
+    const targetKey = `${parentDir}/${newName}`.toLowerCase();
+    if (seenTargets.has(targetKey)) {
+      showToast(state.lang === 'en' ? `Duplicate target name: ${newName}` : `Nombre destino duplicado: ${newName}`, 'error');
+      return;
     }
+    seenTargets.add(targetKey);
+    if (newName && newName !== oldName) {
+      plan.push({ fullPath, newName });
+    }
+  }
+
+  let errorCount = 0;
+  let lastError = '';
+  for (const item of plan) {
+    const res = await window.api.rename(item.fullPath, item.newName);
+    if (res && res.error) {
+      errorCount++;
+      lastError = res.error;
+    }
+  }
+  if (errorCount > 0) {
+    showToast(`${t('errorPrefix')}: ${lastError}`, 'error');
   }
 
   closeBatchRename();
@@ -5297,9 +5337,12 @@ function setView(mode){
   if (mode === 'gallery') {
     gView?.classList.remove('hidden');
     fList?.classList.add('hidden');
+    renderColHeaders();
     renderGalleryView(state.currentPath);
   } else {
     gView?.classList.add('hidden');
+    const heroPrev = document.getElementById('gallery-hero-preview');
+    if (heroPrev) heroPrev.innerHTML = '';
     fList?.classList.remove('hidden');
     renderColHeaders();
     rerenderTree();
@@ -5397,7 +5440,7 @@ window.api.rename = async (oldPath, newPath) => {
 };
 window.api.move = async (srcs, destDir, conflictPolicy) => {
   const res = await originalApi.move(srcs, destDir, conflictPolicy);
-  if (res && (res.success || !res.error) && conflictPolicy !== 'skip') {
+  if (res && (res.success || !res.error) && conflictPolicy !== 'skip' && conflictPolicy !== 'keep-both') {
     const moves = srcs.map(p => ({ from: p, to: window.api.pathJoin(destDir, window.api.basename(p)) }));
     pushUndo('move', { moves });
   }
@@ -5405,16 +5448,14 @@ window.api.move = async (srcs, destDir, conflictPolicy) => {
 };
 window.api.copy = async (srcs, destDir, conflictPolicy) => {
   const res = await originalApi.copy(srcs, destDir, conflictPolicy);
-  if (res && (res.success || !res.error) && conflictPolicy !== 'skip') {
+  if (res && (res.success || !res.error) && conflictPolicy !== 'skip' && conflictPolicy !== 'keep-both') {
     const copies = srcs.map(p => window.api.pathJoin(destDir, window.api.basename(p)));
     pushUndo('copy', { copies });
   }
   return res;
 };
 window.api.delete = async (srcs) => {
-  const res = await originalApi.delete(srcs);
-  if (res && (res.success || !res.error)) pushUndo('delete', {});
-  return res;
+  return await originalApi.delete(srcs);
 };
 
 // Smart filters & tag filter dots inside quiet popover
@@ -5677,6 +5718,26 @@ async function init() {
   // Setup Command Palette listeners
   const cmdInput = document.getElementById('cmd-palette-input');
   cmdInput?.addEventListener('input', (e) => renderCommandPaletteResults(e.target.value));
+  cmdInput?.addEventListener('keydown', (e) => {
+    const items = Array.from(document.querySelectorAll('#cmd-palette-results .cmd-item'));
+    if (!items.length) return;
+    const currIdx = items.findIndex(el => el.classList.contains('selected'));
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      const next = (currIdx + 1) % items.length;
+      items.forEach((el, i) => el.classList.toggle('selected', i === next));
+      items[next]?.scrollIntoView({ block: 'nearest' });
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      const prev = (currIdx - 1 + items.length) % items.length;
+      items.forEach((el, i) => el.classList.toggle('selected', i === prev));
+      items[prev]?.scrollIntoView({ block: 'nearest' });
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      const active = items[currIdx >= 0 ? currIdx : 0];
+      active?.click();
+    }
+  });
   document.getElementById('cmd-palette-overlay')?.addEventListener('click', (e) => {
     if (e.target.id === 'cmd-palette-overlay') closeCommandPalette();
   });
@@ -5891,6 +5952,12 @@ window.api.onContextAction && window.api.onContextAction(async (action) => {
     return;
   }
   if (action === 'delete') {
+    const ok = confirm(
+      state.lang === 'en'
+        ? `Permanently delete ${selected.length} item(s)? This cannot be undone.`
+        : `¿Eliminar permanentemente ${selected.length} elemento(s)? Esta acción no se puede deshacer.`
+    );
+    if (!ok) return;
     const res = await window.api.delete(selected);
     if (res && res.error) showToast(`${t('errorPrefix')}: ${res.error}`, 'error');
     state.selectedItems.clear();
