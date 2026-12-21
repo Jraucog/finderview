@@ -5,12 +5,12 @@
 /* ── Column definitions ──────────────────────────────────────────────────────── */
 function escapeHTML(str) { return String(str ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;'); }
 const COL_DEFS = [
-  { id:'name',      label:'Nombre',     required:true,  cssVar:'--col-w-name',      sort: e=>e.name.toLowerCase() },
-  { id:'mtime',     label:'Modificado', required:false, cssVar:'--col-w-mtime',     sort: e=>e.mtime||'' },
-  { id:'size',      label:'Tamaño',     required:false, cssVar:'--col-w-size',      sort: e=>e.size||0 },
-  { id:'type',      label:'Tipo',       required:false, cssVar:'--col-w-type',      sort: e=>fileTypeLabel(e.name,e.isDir) },
-  { id:'birthtime', label:'Creado',     required:false, cssVar:'--col-w-birthtime', sort: e=>e.birthtime||'' },
-  { id:'ext',       label:'Extensión',  required:false, cssVar:'--col-w-ext',       sort: e=>getExt(e.name) },
+  { id:'name',      label:'Nombre',     required:true,  cssVar:'--col-w-name',      sort: e => e.name.toLowerCase() },
+  { id:'mtime',     label:'Modificado', required:false, cssVar:'--col-w-mtime',     sort: e => typeof e.mtime === 'number' ? e.mtime : (e.mtime ? Date.parse(e.mtime) || 0 : 0) },
+  { id:'size',      label:'Tamaño',     required:false, cssVar:'--col-w-size',      sort: e => e.isDir ? (_folderSizeCache.has(e.fullPath) ? _folderSizeCache.get(e.fullPath) : -1) : (e.size ?? 0) },
+  { id:'type',      label:'Tipo',       required:false, cssVar:'--col-w-type',      sort: e => fileTypeLabel(e.name,e.isDir).toLowerCase() },
+  { id:'birthtime', label:'Creado',     required:false, cssVar:'--col-w-birthtime', sort: e => typeof e.birthtime === 'number' ? e.birthtime : (e.birthtime ? Date.parse(e.birthtime) || 0 : 0) },
+  { id:'ext',       label:'Extensión',  required:false, cssVar:'--col-w-ext',       sort: e => e.isDir ? '' : getExt(e.name).toLowerCase() },
 ];
 
 /* ── App state ───────────────────────────────────────────────────────────────── */
@@ -1097,7 +1097,21 @@ function sortAndFilterEntries(entries) {
   }
   if (!state.showHidden) list=list.filter(e=>!e.name.startsWith('.'));
   if (state.searchQuery && !state.searchResults) { const q=state.searchQuery.toLowerCase(); list=list.filter(e=>e.name.toLowerCase().includes(q)); }
-  list.sort((a,b)=>{ if(a.isDir!==b.isDir) return a.isDir?-1:1; const av=def.sort(a),bv=def.sort(b); if(av<bv)return-dir; if(av>bv)return dir; return 0; });
+  list.sort((a, b) => {
+    if (a.isDir !== b.isDir) return a.isDir ? -1 : 1;
+    const av = def.sort(a);
+    const bv = def.sort(b);
+    let cmp = 0;
+    if (typeof av === 'string' && typeof bv === 'string') {
+      cmp = av.localeCompare(bv, undefined, { numeric: true, sensitivity: 'base' });
+    } else if (av < bv) {
+      cmp = -1;
+    } else if (av > bv) {
+      cmp = 1;
+    }
+    if (cmp !== 0) return cmp * dir;
+    return a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' });
+  });
   return list;
 }
 
@@ -1182,8 +1196,12 @@ function renderColHeaders() {
 
 
 function setSort(colId) {
-  if (state.sort.col===colId) state.sort.dir = state.sort.dir==='asc'?'desc':'asc';
-  else { state.sort.col=colId; state.sort.dir='asc'; }
+  if (state.sort.col === colId) {
+    state.sort.dir = state.sort.dir === 'asc' ? 'desc' : 'asc';
+  } else {
+    state.sort.col = colId;
+    state.sort.dir = ['size', 'mtime', 'birthtime'].includes(colId) ? 'desc' : 'asc';
+  }
   saveSettings(); renderColHeaders(); rerenderTree();
 }
 
@@ -2402,6 +2420,7 @@ function scheduleFolderSizes(listEl, dirPaths, jobId, expectedPath) {
   if (!dirPaths.length || typeof window.api?.folderSize !== 'function') return;
   const CONCURRENCY = 3;
   let cursor = 0;
+  let anyNewlyComputed = false;
 
   async function worker() {
     while (cursor < dirPaths.length) {
@@ -2417,6 +2436,7 @@ function scheduleFolderSizes(listEl, dirPaths, jobId, expectedPath) {
         if (jobId !== _folderSizeJobId || state.currentPath !== expectedPath) return;
         if (typeof bytes === 'number' && Number.isFinite(bytes)) {
           _folderSizeCache.set(dirPath, bytes);
+          anyNewlyComputed = true;
         }
       }
       if (jobId !== _folderSizeJobId || state.currentPath !== expectedPath) return;
@@ -2431,9 +2451,15 @@ function scheduleFolderSizes(listEl, dirPaths, jobId, expectedPath) {
   }
 
   const workerCount = Math.min(CONCURRENCY, dirPaths.length);
+  const workers = [];
   for (let w = 0; w < workerCount; w++) {
-    worker();
+    workers.push(worker());
   }
+  Promise.all(workers).then(() => {
+    if (anyNewlyComputed && state.sort.col === 'size' && jobId === _folderSizeJobId && state.currentPath === expectedPath) {
+      rerenderTree();
+    }
+  });
 }
 
 function renderTreeView(listEl) {
