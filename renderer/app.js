@@ -1379,6 +1379,11 @@ function sidebarIconSVG(iconOrKey) {
     '🚀': `<svg ${s}><path d="M8 2.2L13.2 5v6L8 13.8 2.8 11V5L8 2.2z"/><path d="M8 8v5.8M8 8l5.2-3M8 8L2.8 5"/></svg>`,
     '🏠': `<svg ${s}><path d="M2.2 7.5L8 2.6l5.8 4.9"/><path d="M4 6.5v6.7h8V6.5"/></svg>`,
     '☁️': `<svg ${s}><path d="M4.6 12.2h7.1a2.6 2.6 0 0 0 .4-5.1A3.9 3.9 0 0 0 4.6 6a3.1 3.1 0 0 0 0 6.2z"/></svg>`,
+    'gdrive': `<svg ${s}><path d="M5.6 2.6h4.8l4.1 7.1-2.4 3.7H3.9L1.5 9.7l4.1-7.1z"/><path d="M5.6 2.6l4.8 8.3M1.5 9.7h13M10.4 2.6L5.6 10.9" opacity="0.7"/></svg>`,
+    'onedrive': `<svg ${s}><path d="M4.4 12.2h7.6a2.4 2.4 0 0 0 .3-4.8A3.6 3.6 0 0 0 5.4 6.2a2.9 2.9 0 0 0-1 6z"/></svg>`,
+    'dropbox': `<svg ${s}><path d="M5 2.8L1.8 5l3.2 2.2L8 5 5 2.8zM11 2.8L8 5l3 2.2L14.2 5 11 2.8zM1.8 9.4L5 11.6 8 9.4 5 7.2 1.8 9.4zM11 7.2L8 9.4l3 2.2 3.2-2.2L11 7.2z"/></svg>`,
+    'box': `<svg ${s}><rect x="2.2" y="3" width="11.6" height="10" rx="2"/><path d="M5.2 8h5.6"/></svg>`,
+    'cloud': `<svg ${s}><path d="M4.6 12.2h7.1a2.6 2.6 0 0 0 .4-5.1A3.9 3.9 0 0 0 4.6 6a3.1 3.1 0 0 0 0 6.2z"/></svg>`,
     '🗑️': `<svg ${s}><path d="M3 4.4h10M6 4.4V3h4v1.4M4.3 4.4l.7 8.8h6l.7-8.8"/></svg>`,
     '📁': `<svg ${s}><path d="M2 4.5A1.5 1.5 0 0 1 3.5 3h3l1.4 1.5h4.6A1.5 1.5 0 0 1 14 6v5.5a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 2 11.5v-7z"/></svg>`,
     'drive-ext': `<svg ${s}><rect x="2.2" y="4.2" width="11.6" height="7.6" rx="1.8"/><path d="M4.5 9.2h3.2"/><circle cx="11.2" cy="9.2" r="0.8" fill="currentColor" stroke="none"/></svg>`,
@@ -1492,6 +1497,15 @@ async function buildSidebar() {
 
   if (state.icloudPath) {
     locSection.appendChild(await createExpandableItem(t('icloud'), state.icloudPath, '☁️'));
+  }
+
+  const cloudDrives = await (window.api.getCloudDrives ? window.api.getCloudDrives() : Promise.resolve([]));
+  if (Array.isArray(cloudDrives) && cloudDrives.length) {
+    for (const drive of cloudDrives) {
+      if (drive && drive.path) {
+        locSection.appendChild(await createExpandableItem(drive.name, drive.path, drive.provider || 'cloud'));
+      }
+    }
   }
 
   const volumes = await (window.api.getVolumes ? window.api.getVolumes() : Promise.resolve([]));

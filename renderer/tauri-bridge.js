@@ -74,6 +74,7 @@
     getHomeDirs:   ()                          => invoke('fs_get_home_dirs'),
     getiCloudPath: ()                          => invoke('fs_get_icloud_path').catch(() => null),
     getVolumes:    ()                          => invoke('fs_get_volumes').catch(() => []),
+    getCloudDrives:()                          => invoke('fs_get_cloud_drives').catch(() => []),
     ejectVolume:   (volumePath)                => safeInvoke('fs_eject_volume', { volumePath }),
     openFolderDialog: ()                       => invoke('open_folder_dialog').catch(() => null),
 

@@ -16,6 +16,97 @@ pub struct VolumeEntry {
     pub is_external: bool,
 }
 
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct CloudDriveEntry {
+    pub name: String,
+    pub path: String,
+    pub provider: String,
+}
+
+pub(crate) fn get_cloud_drives_in(cloud_root: &Path) -> Vec<CloudDriveEntry> {
+    let Ok(read) = fs::read_dir(cloud_root) else {
+        return Vec::new();
+    };
+
+    let mut raw: Vec<(String, String, String)> = Vec::new();
+    for entry in read.flatten() {
+        let dir_name = entry.file_name().to_string_lossy().into_owned();
+        if dir_name.starts_with('.') {
+            continue;
+        }
+        let path = entry.path();
+        let is_dir = fs::metadata(&path).map(|m| m.is_dir()).unwrap_or(false);
+        if !is_dir {
+            continue;
+        }
+        let lower = dir_name.to_ascii_lowercase();
+        let (provider, base_label) = if lower.starts_with("googledrive") {
+            ("gdrive", "Google Drive")
+        } else if lower.starts_with("onedrive") {
+            ("onedrive", "OneDrive")
+        } else if lower.starts_with("dropbox") {
+            ("dropbox", "Dropbox")
+        } else if lower.starts_with("box") {
+            ("box", "Box")
+        } else {
+            ("cloud", dir_name.as_str())
+        };
+        raw.push((
+            provider.to_string(),
+            base_label.to_string(),
+            path.to_string_lossy().into_owned(),
+        ));
+    }
+
+    // Disambiguate if the user has multiple accounts for the same provider (e.g. 2 Google Drives)
+    let mut counts = std::collections::HashMap::<String, usize>::new();
+    for (provider, _, _) in &raw {
+        *counts.entry(provider.clone()).or_insert(0) += 1;
+    }
+
+    let mut out: Vec<CloudDriveEntry> = raw
+        .into_iter()
+        .map(|(provider, base_label, path_str)| {
+            let dup = counts.get(&provider).copied().unwrap_or(0) > 1;
+            let name = if dup {
+                let suffix = Path::new(&path_str)
+                    .file_name()
+                    .map(|n| n.to_string_lossy().into_owned())
+                    .unwrap_or_default();
+                if let Some((_, rest)) = suffix.split_once('-') {
+                    format!("{base_label} ({rest})")
+                } else {
+                    base_label
+                }
+            } else {
+                base_label
+            };
+            CloudDriveEntry {
+                name,
+                path: path_str,
+                provider,
+            }
+        })
+        .collect();
+
+    out.sort_by_key(|c| c.name.to_lowercase());
+    out
+}
+
+#[tauri::command]
+pub async fn fs_get_cloud_drives() -> Result<Vec<CloudDriveEntry>, String> {
+    tauri::async_runtime::spawn_blocking(|| {
+        let Some(home) = dirs::home_dir() else {
+            return Vec::new();
+        };
+        let cloud_root = home.join("Library").join("CloudStorage");
+        get_cloud_drives_in(&cloud_root)
+    })
+    .await
+    .map_err(|e| e.to_string())
+}
+
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ContextMenuOpts {

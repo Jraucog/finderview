@@ -240,6 +240,7 @@ pub fn run() {
             macos::fs_compress_zip,
             macos::fs_extract_archive,
             macos::fs_get_volumes,
+            macos::fs_get_cloud_drives,
             macos::fs_eject_volume,
             macos::show_context_menu,
             watcher::fs_watch_dir,
