@@ -251,6 +251,22 @@ button:focus-visible, input:focus-visible {
 
 .sidebar-item.dragging { opacity: 0.35; }
 .sidebar-item.drag-over { background: rgba(10, 122, 255, 0.12); outline: 1.5px dashed rgba(10, 122, 255, 0.45); outline-offset: -1px; border-radius: var(--r-sm); }
+.fav-item { position: relative; }
+.fav-item.dragging { opacity: 0.45; }
+.fav-item.drag-over-top::before,
+.fav-item.drag-over-bottom::after {
+  content: '';
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  height: 2px;
+  background: var(--accent);
+  border-radius: 1px;
+  pointer-events: none;
+  z-index: 10;
+}
+.fav-item.drag-over-top::before { top: -1px; }
+.fav-item.drag-over-bottom::after { bottom: -1px; }
 
 /* ── Context menu ─────────────────────────────────────────────────────────── */
 #ctx-menu {
@@ -299,10 +315,12 @@ button:focus-visible, input:focus-visible {
 .ctx-color-btn.active { border-color: var(--t1); }
 
 /* ── Dividers ─────────────────────────────────────────────────────────────── */
-#divider { width: 1px; background: var(--divider); flex-shrink: 0; cursor: col-resize; transition: background-color 100ms; }
+#divider { position: relative; width: 1px; background: var(--divider); flex-shrink: 0; cursor: col-resize; transition: background-color 100ms; }
+#divider::after { content: ''; position: absolute; inset: 0 -3px; cursor: col-resize; z-index: 20; }
 #divider:hover, #divider.dragging { background: var(--accent); }
 
-#preview-divider { width: 5px; margin-left: -4px; background: transparent; flex-shrink: 0; cursor: col-resize; border-right: 1px solid var(--border); transition: border-color 100ms; }
+#preview-divider { position: relative; width: 5px; margin-left: -4px; background: transparent; flex-shrink: 0; cursor: col-resize; border-right: 1px solid var(--border); transition: border-color 100ms; }
+#preview-divider::after { content: ''; position: absolute; inset: 0 -3px; cursor: col-resize; z-index: 20; }
 #preview-divider:hover, #preview-divider.dragging { border-right-color: var(--accent); background: rgba(10, 122, 255, 0.08); }
 #preview-divider.hidden { display: none; }
 
@@ -374,6 +392,15 @@ button:focus-visible, input:focus-visible {
   color: #fff !important;
   outline: 1.5px dashed var(--accent);
   outline-offset: -2px;
+}
+.tab-item.dragging {
+  opacity: 0.45;
+}
+.tab-item.tab-drop-left {
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+.tab-item.tab-drop-right {
+  box-shadow: inset -2px 0 0 var(--accent);
 }
 .tab-icon {
   display: flex;
@@ -1355,7 +1382,7 @@ button:focus-visible, input:focus-visible {
   color: var(--t1);
 }
 @keyframes ql-in { from{opacity:0;transform:scale(.95) translateY(10px)} to{opacity:1;transform:scale(1) translateY(0)} }
-#ql-topbar { height:38px; flex-shrink:0; display:flex; align-items:center; gap:8px; padding:0 10px 0 14px; background:var(--bg-toolbar); border-bottom:1px solid var(--border); cursor:move; }
+#ql-topbar { height:38px; flex-shrink:0; display:flex; align-items:center; gap:8px; padding:0 10px 0 14px; background:var(--bg-toolbar); border-bottom:1px solid var(--border); cursor:default; }
 #ql-topbar-icon { font-size:15px; flex-shrink:0; }
 #ql-filename { flex:1; font-size:13px; font-weight:500; color:var(--t1); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; -webkit-app-region:no-drag; }
 #ql-close { background:var(--bg-hover); border:none; width:26px; height:26px; border-radius:50%; display:flex; align-items:center; justify-content:center; color:var(--t2); cursor:pointer; transition:background var(--t-fast),color var(--t-fast); -webkit-app-region:no-drag; flex-shrink:0; }
@@ -1902,11 +1929,19 @@ button:focus-visible, input:focus-visible {
   outline: none;
 }
 #split-divider {
+  position: relative;
   width: 4px;
   background: transparent;
   cursor: col-resize;
   flex-shrink: 0;
-  transition: background 120ms;
+  transition: background-color 120ms;
+}
+#split-divider::after {
+  content: '';
+  position: absolute;
+  inset: 0 -3px;
+  cursor: col-resize;
+  z-index: 20;
 }
 #split-divider:hover, #split-divider.dragging {
   background: var(--accent);
@@ -2240,8 +2275,9 @@ button:focus-visible, input:focus-visible {
   color: var(--accent);
 }
 
-/* ── Batch Rename Modal ─────────────────────────────────────────────────────── */
+/* ── Batch Rename & Disk Analyzer Modals ────────────────────────────────────── */
 #batch-rename-overlay.hidden,
+#disk-analyzer-overlay.hidden,
 #cmd-palette-overlay.hidden,
 #persistent-player.hidden,
 #gallery-view.hidden,
@@ -2249,7 +2285,8 @@ button:focus-visible, input:focus-visible {
 #split-divider.hidden {
   display: none !important;
 }
-#batch-rename-overlay {
+#batch-rename-overlay,
+#disk-analyzer-overlay {
   position: fixed;
   inset: 0;
   background: rgba(0,0,0,0.55);
@@ -2258,6 +2295,29 @@ button:focus-visible, input:focus-visible {
   display: flex;
   align-items: center;
   justify-content: center;
+}
+#disk-analyzer-modal {
+  max-width: 520px;
+  width: 90%;
+  background: var(--bg-elevated, var(--bg-preview));
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 18px;
+  box-shadow: 0 24px 60px rgba(0,0,0,0.6);
+  display: flex;
+  flex-direction: column;
+  max-height: 85vh;
+  overflow: hidden;
+  animation: modalPop 150ms var(--ease-spring);
+}
+#disk-analyzer-modal .brm-header {
+  padding: 0 0 12px 0;
+}
+#disk-analyzer-modal .brm-body {
+  padding: 14px 0;
+}
+#disk-analyzer-modal .brm-footer {
+  padding: 12px 0 0 0;
 }
 #batch-rename-modal {
   width: 620px;
@@ -2282,12 +2342,38 @@ button:focus-visible, input:focus-visible {
   font-size: 14px;
   color: var(--t1);
 }
-.brm-close-btn {
+.brm-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--t1);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.brm-close-btn,
+.brm-close {
   background: transparent;
   border: none;
   color: var(--t2);
-  font-size: 18px;
+  font-size: 16px;
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   cursor: pointer;
+  transition: background-color var(--t-fast), color var(--t-fast);
+}
+.brm-close-btn:hover,
+.brm-close:hover {
+  background: var(--bg-hover);
+  color: var(--t1);
+}
+.brm-close-btn:focus-visible,
+.brm-close:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
 }
 .brm-body {
   padding: 14px 18px;
@@ -2603,6 +2689,14 @@ button:focus-visible, input:focus-visible {
   line-height: 20px;
   outline: none;
   box-shadow: 0 0 0 2px rgba(10, 122, 255, 0.22);
+}
+#content.view-grid .inline-rename-input {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  flex: none;
+  box-sizing: border-box;
+  text-align: center;
 }
 
 /* ── Native macOS Conflict Resolution Sheet Modal ───────────────────────── */
