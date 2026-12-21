@@ -15,79 +15,76 @@
 
 [English](README.md) | **Español**
 
+<br />
+
+<img src="assets/screenshot-dark.png" alt="FinderView v2.0 Modo Oscuro" width="100%" />
+
+<details>
+  <summary>☀️ Ver captura en Modo Claro</summary>
+  <br />
+  <img src="assets/screenshot-light.png" alt="FinderView v2.0 Modo Claro" width="100%" />
+</details>
+
 </div>
 
 ---
 
-## ⚡ ¿Por qué FinderView? (FinderView vs. Apple Finder)
+## ⚡ ¿Por qué FinderView? (FinderView v2.0 vs. Apple Finder)
 
-> **Eleva tu productividad al gestionar archivos.** Creado desde cero para desarrolladores, diseñadores y usuarios avanzados que aman macOS pero necesitan mayor control, velocidad y herramientas modernas.
+> **Eleva tu productividad al gestionar archivos.** Impulsado por un backend nativo en **Rust + Tauri v2 de solo 6.2 MB** con `WKWebView` nativo de macOS, reduciendo el tamaño en un 97% con herramientas de disco multihilo.
 
-| Característica / Función | 🍎 Apple Finder | 🚀 FinderView Pro |
+| Característica / Función | 🍎 Apple Finder | 🚀 FinderView v2.0 (Rust) |
 | :--- | :---: | :---: |
+| **Peso y Consumo de Memoria** | Integrado | ✅ **Binario Rust de 6.2 MB · ~38 MB RSS** |
 | **Árbol en Acordeón en Línea** | ❌ No (Vista de columnas tosca) | ✅ **Sí (Estilo VS Code con despliegue en línea)** |
 | **Doble Panel / Vista Dividida (`⌘D`)** | ❌ No (Requiere múltiples ventanas) | ✅ **Sí (Dos paneles en paralelo en 1 ventana)** |
 | **Pila de Acumulación (Drop Stack)** | ❌ No | ✅ **Sí (Acumula archivos de varias carpetas)** |
 | **Paleta de Comandos Pro (`⌘K`/`⌘P`)** | ❌ Spotlight básico | ✅ **Sí (Acciones rápidas y herramientas de disco)** |
-| **Reabrir Pestañas Cerradas (`⌘⇧T`)** | ❌ No (Se pierde el historial) | ✅ **Sí (Restaura al instante con navegación)** |
-| **Pantalla de Inicio Inteligente al Cerrar** | ❌ Cierra la ventana de golpe | ✅ **Sí (Dashboard interactivo de accesos rápidos)** |
-| **Buscador de Archivos Gigantes y Antiguos** | ❌ Requiere apps de pago (CleanMyMac) | ✅ **Sí (>500MB, >100MB, >1 año, carpetas vacías)** |
-| **Limpiador de Caches y `node_modules`** | ❌ No | ✅ **Sí (Detección y purga de dependencias)** |
-| **Analizador Visual de Espacio en Disco** | ❌ Lista básica en Ajustes de macOS | ✅ **Sí (Gráfico interactivo por categorías)** |
-| **Reproductor de Música en Segundo Plano** | ❌ Se detiene al cerrar la vista previa | ✅ **Sí (Música continua + Carátulas ID3v2)** |
-| **Editor de Código y Texto Integrado (`⌘S`)** | ❌ Abre app externa obligatoria | ✅ **Sí (Editor con resaltado y guardado directo)** |
-| **Temas Visuales Personalizados** | ❌ Solo Claro/Oscuro del sistema | ✅ **Sí (7 Temas: Antigravity, Goku Blue, Pink...)** |
-| **Soporte Multilenguaje (i18n)** | Idioma del sistema | ✅ **Sí (Español / Inglés conmutables)** |
-| **Código Abierto y Seguro** | ❌ Propietario y cerrado | ✅ **Sí (Licencia MIT y 100% auditable)** |
+| **Detector de Duplicados con BLAKE3** | ❌ Requiere apps de pago | ✅ **Sí (Escaneo paralelo en 2 fases en Rust)** |
+| **Búsqueda dentro de Archivos (`⌘⇧F`)** | ⚠️ Indexación Spotlight lenta | ✅ **Sí (Búsqueda Rayon instantánea con `:línea`)** |
+| **Tamaño Real de Carpetas en Vivo** | ⚠️ Opcional y lento | ✅ **Sí (Cálculo asíncrono en Rust con caché)** |
+| **Buscador de Archivos Gigantes y Caches** | ❌ Requiere apps de pago | ✅ **Sí (>500MB, >100MB, >1 año, `node_modules`, `.DS_Store`)** |
+| **Auto-Refresco FSEvents en Vivo** | ✅ Sí | ✅ **Sí (Watcher nativo `notify` FSEvents)** |
+| **Reabrir Pestañas (`⌘⇧T`) y Sesión** | ❌ No (Se pierde el historial) | ✅ **Sí (Restaura al instante + guarda sesión)** |
+| **Resolución de Conflictos al Copiar/Mover** | ✅ Sí | ✅ **Sí (Reemplazar / Mantener ambos / Omitir)** |
+| **Vista Previa Markdown, EXIF y SHA-256** | ❌ Solo texto plano / apps externas | ✅ **Sí (`.md` renderizado, px de imagen, SHA-256 1-clic)** |
+| **Etiquetas de Color + Filtro** | ✅ Sí | ✅ **Sí (6 etiquetas macOS + filtro discreto)** |
+| **Volúmenes `/Volumes` + Expulsar** | ✅ Sí | ✅ **Sí (Discos externos/DMG + expulsión `diskutil`)** |
+| **Reproductor de Música en Segundo Plano** | ❌ Se detiene al cerrar vista previa | ✅ **Sí (Música continua + Carátulas ID3v2)** |
+| **Temas Personalizados e i18n Completo** | ❌ Solo Claro/Oscuro del sistema | ✅ **Sí (7 Temas + Español / Inglés al 100%)** |
+| **Código Abierto y Seguridad de Memoria** | ❌ Propietario y cerrado | ✅ **Sí (Licencia MIT · 0 `unsafe` Rust · 46 Tests)** |
 
 ---
 
 ## ✨ Características Principales
 
-### 📑 Pestañas Nativas y Pantalla de Inicio Inteligente
-- **Gestión Multi-Pestaña**: Abre pestañas con `⌘T`, ciérralas con `⌘W`, botón `✕` o clic central con la rueda del ratón.
-- **Reabrir Pestañas Cerradas (`⌘⇧T`)**: Restaura las últimas pestañas cerradas conservando todo su historial de navegación (atrás/adelante) y ruta exacta.
-- **Pantalla de Inicio / Hub**: Al cerrar la última pestaña, la aplicación permanece abierta y muestra un panel interactivo con accesos directos (`Inicio`, `Escritorio`, `Descargas`, `Documentos`, `iCloud Drive`, `Examinar...`).
+### 📑 Pestañas Nativas, Persistencia de Sesión y Pantalla de Inicio
+- **Gestión Multi-Pestaña**: Abre pestañas con `⌘T`, ciérralas con `⌘W`, cierra ventana con `⌘⇧W` o clic central.
+- **Reabrir Pestañas (`⌘⇧T`) y Sesión Persistente**: Restaura pestañas cerradas con historial y reabre tus pestañas automáticamente al reiniciar.
+- **Pantalla de Inicio / Hub**: Al cerrar la última pestaña muestra un panel interactivo (`Inicio`, `Escritorio`, `Descargas`, `Documentos`, `iCloud`) en lugar de salir de golpe.
 
-### 🌲 Árbol en Acordeón al Estilo VS Code y Vistas Flexibles
-- **Despliegue de Carpetas en Línea**: Explora subcarpetas en acordeón sin perder la vista actual.
-- **Múltiples Modos de Visualización**:
-  - **Vista Lista (`⌘1`)**: Columnas con metadatos detallados (Nombre, Tamaño, Fecha de modificación).
-  - **Vista Íconos / Mosaico (`⌘2`)**: Cuadrícula de alta densidad visual con miniaturas instantáneas de imágenes.
-  - **Vista Galería (`⌘3`)**: Modo carrusel multimedia para fotos y videos.
-- **Modos Compactos**: Alterna densidad compacta tanto para la barra lateral como para la cuadrícula de archivos.
+### 🌲 Árbol en Acordeón, Tamaños de Carpeta en Vivo y Vistas Flexibles
+- **Despliegue en Línea**: Explora subcarpetas en acordeón sin perder tu contexto actual.
+- **Tamaño Real de Carpetas**: Calcula de forma asíncrona el peso real de cada carpeta en Rust con caché en memoria.
+- **Control Segmentado Nativo**: Lista (`⌘1`), Mosaico (`⌘2`), Galería (`⌘3`) y Doble Panel (`⌘D`).
+- **Auto-Refresco FSEvents**: Actualiza la vista automáticamente si un archivo cambia fuera de la app.
 
-### 🪟 Modo Doble Panel / Vista Dividida (`⌘D`)
-- Compara dos directorios en paralelo en la misma ventana.
-- Arrastra y suelta archivos fácilmente entre el panel principal y el secundario.
+### ⚡ Paleta de Comandos y Suite Paralela en Rust (`⌘K` / `⌘P` / `⌘⇧F`)
+- **🧬 Detector de Duplicados BLAKE3**: Escaneo paralelo en 2 fases (tamaño idéntico → hash `blake3`) con limpieza 1-clic conservando 1 copia por grupo.
+- **🔎 Búsqueda de Contenido (`⌘⇧F`)**: Busca texto o código dentro de archivos con número de línea (`:línea`) y fragmento resaltado.
+- **🐘 Archivos Gigantes (>500 MB) y Grandes (>100 MB)**, **⏳ Antiguos (>1 año / >6 meses)** y **✨ Modificados Hoy**.
+- **💻 Limpiador de Caches (`node_modules`, `Pods`)**, **📁 Carpetas Vacías**, **🧹 Purga de `.DS_Store`** y **📊 Analizador Visual de Disco**.
 
-### 🗂️ Drop Stack (Pila Flotante de Archivos)
-- Acumula archivos de distintas carpetas en un dock flotante.
-- Mueve, copia o renombra por lotes todos los archivos acumulados en un solo movimiento.
+### 👁️ Inspector Enriquecido, Markdown y Centro Multimedia (`⌘⌥P` / `Espacio`)
+- **Vista Previa Markdown y Editor Integrado**: Alterna `Vista previa | Editar` para archivos `.md` con renderizado seguro XSS y guardado (`⌘S`).
+- **Dimensiones de Imagen y SHA-256 en 1 Clic**: Muestra resolución `ancho × alto px` y calcula/copia el hash SHA-256 nativo en Rust.
+- **Quick Look (`Espacio`) y Reproductor Persistente**: Vista previa flotante + música continua en segundo plano con carátulas ID3v2.
 
-### ⚡ Command Palette y Suite de Gestión de Disco (`⌘K` / `⌘P`)
-- **🐘 Archivos Gigantes**: Localiza archivos > 500 MB para liberar espacio de inmediato.
-- **📦 Archivos Grandes**: Encuentra archivos > 100 MB.
-- **⏳ Archivos Antiguos**: Detecta archivos sin modificar en > 365 días o > 180 días.
-- **✨ Actividad de Hoy**: Filtra archivos creados o editados en las últimas 24 horas.
-- **📸 Buscador de Capturas**: Organiza capturas de pantalla del sistema.
-- **📁 Limpiador de Carpetas Vacías**: Detecta carpetas sin contenido.
-- **💻 Limpiador de Caches**: Localiza `node_modules`, `.cache`, `.pytest_cache` y `Pods`.
-- **🧹 Purga de .DS_Store**: Elimina archivos ocultos `.DS_Store` en toda la carpeta recursivamente.
-- **📊 Analizador Visual de Disco**: Desglose gráfico e interactivo de almacenamiento por categorías (Videos, Imágenes, Audio, Docs, Código, Comprimidos).
-
-### 👁️ Panel de Previsualización y Centro Multimedia (`⌘⌥P` / `Barra Espaciadora`)
-- **Quick Look (`Barra Espaciadora`)**: Vista previa flotante a pantalla completa.
-- **Reproductor de Audio Persistente en Segundo Plano**: Reproduce pistas de audio continuamente con extracción de carátulas ID3v2.
-- **Editor de Código y Texto**: Visor con resaltado de sintaxis y editor de texto integrado con guardado directo (`⌘S`).
-
-### 🗑️ Integración Nativa con la Papelera de macOS
-- **Acceso Rápido en Barra Lateral**: Sección dedicada con soporte para arrastrar y soltar archivos a la papelera.
-- **Atajos**: `⌘ + Delete` para enviar a la papelera, `⌘ + ⌥ + Delete` para eliminación permanente con confirmación.
-
-### 🎨 Temas Personalizables y Multilenguaje
-- Soporte para **Español (ES)** e **English (US)** desde el menú de Ajustes ⚙️.
-- Temas: **Cosmic Antigravity**, **Oscuro macOS**, **Full Blanco**, **Goku Blue Dios**, **Pink Pastel**, **Cyberpunk** y **Forest**.
+### 🗑️ Integración Nativa macOS
+- **Barra de Menú Nativa macOS**: Menús `FinderView`, `File`, `Edit`, `View`, `Window` con atajos nativos en campos de texto.
+- **Volúmenes `/Volumes` y Expulsión Segura**: Lista discos externos/DMG en `Ubicaciones` con botón de expulsión en hover.
+- **Conflictos, Duplicar y Descomprimir**: Modal nativo (`Reemplazar / Mantener ambos / Omitir`), Duplicar y descompresión `.zip`/`.tar.gz`.
+- **Etiquetas de Color**: Asigna 6 colores desde clic derecho y filtra directamente desde el popover de filtros.
 
 ---
 
@@ -96,27 +93,36 @@
 | Atajo | Acción |
 | :--- | :--- |
 | **`⌘ + T`** | Abrir nueva pestaña |
-| **`⌘ + W`** | Cerrar pestaña actual (o ventana si está en la pantalla de inicio) |
+| **`⌘ + W`** / **`⌘ + ⇧ + W`** | Cerrar pestaña actual / Cerrar ventana |
 | **`⌘ + ⇧ + T`** | Reabrir última pestaña cerrada (con historial) |
 | **`⌘ + K`** / **`⌘ + P`** | Abrir Paleta de Comandos y Herramientas de Disco |
+| **`⌘ + ⇧ + F`** | Búsqueda dentro del contenido de archivos (Full-Text) |
+| **`⌘ + F`** | Filtrar archivos en la carpeta actual |
+| **`⌘ + ⇧ + .`** | Mostrar / ocultar archivos ocultos (dotfiles) |
 | **`⌘ + B`** | Ocultar / Mostrar Barra Lateral Izquierda |
-| **`⌘ + ⌥ + P`** | Ocultar / Mostrar Panel Derecho de Previsualización / Editor |
+| **`⌘ + ⌥ + P`** | Ocultar / Mostrar Panel de Previsualización / Inspector |
 | **`⌘ + D`** | Alternar Modo Doble Panel (Split View) |
 | **`⌘ + 1`** / **`⌘ + 2`** / **`⌘ + 3`** | Cambiar Vista (Lista / Mosaico / Galería) |
-| **`⌘ + [`** / **`⌘ + ]`** | Navegar Historial (Atrás / Adelante) |
-| **`⌘ + ↑`** | Subir de nivel (Carpeta Superior) |
-| **`⌘ + Delete`** | Mover elementos seleccionados a la Papelera de macOS |
-| **`⌘ + ⌥ + Delete`** | Eliminar permanentemente los elementos seleccionados |
+| **`⌘ + [`** / **`⌘ + ]`** / **`⌘ + ↑`** | Atrás / Adelante / Carpeta Superior |
+| **`⌘ + Delete`** / **`⌘ + ⌥ + Delete`** | Mover a la Papelera / Eliminar permanentemente |
 | **`Barra Espaciadora`** | Abrir previsualización Quick Look |
 | **`Enter`** | Renombrar archivo o carpeta seleccionada |
-| **`⌘ + A`** | Seleccionar todos los elementos |
-| **`⌘ + C`** / **`⌘ + V`** | Copiar y Pegar elementos |
+| **`⌘ + Z`** | Deshacer última operación de archivo |
+| **`⌘ + A`** / **`⌘ + C`** / **`⌘ + V`** | Seleccionar todo / Copiar / Pegar |
 | **`⌘ + ⌥ + C`** | Copiar ruta completa del archivo al portapapeles |
 | **`⌘ + S`** | Guardar cambios en el editor de archivos |
 
 ---
 
 ## 🚀 Instalación y Desarrollo Local
+
+### Opción A: Homebrew Cask (macOS)
+Una vez publicado el Release (`v2.0.0`) en GitHub, instala directamente con [`packaging/homebrew/finderview.rb`](packaging/homebrew/finderview.rb):
+```bash
+brew install --cask packaging/homebrew/finderview.rb
+```
+
+### Opción B: Compilar desde Código Fuente
 
 ### Requisitos Previos
 - macOS 11.0 (Big Sur) o superior (Apple Silicon `arm64` o Intel `x64`)
@@ -141,7 +147,7 @@ npm start
 
 ### 4. Compilar aplicación nativa de macOS (.app)
 ```bash
-# Compila FinderView.app nativo optimizado en src-tauri/target/release/bundle/macos/
+# Compila FinderView.app nativo (~6.2 MB) en src-tauri/target/release/bundle/macos/
 npm run build
 ```
 

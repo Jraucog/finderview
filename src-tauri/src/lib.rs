@@ -3,6 +3,7 @@ pub mod id3;
 pub mod macos;
 pub mod scanner;
 pub mod security;
+pub mod tools;
 pub mod watcher;
 
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -184,6 +185,7 @@ pub fn run() {
         .plugin(tauri_plugin_clipboard_manager::init())
         .setup(|app| {
             app.manage(watcher::WatcherHandle::new(None));
+            app.manage(tools::FolderSizeCache::default());
             let menu = build_app_menu(app)?;
             app.set_menu(menu)?;
             Ok(())
@@ -224,6 +226,10 @@ pub fn run() {
             scanner::fs_smart_scan,
             scanner::fs_clean_ds_store,
             scanner::fs_disk_breakdown,
+            tools::fs_find_duplicates,
+            tools::fs_content_search,
+            tools::fs_folder_size,
+            tools::fs_file_sha256,
             macos::fs_get_album_art,
             macos::fs_trash_item,
             macos::fs_open_trash,

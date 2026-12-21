@@ -35,10 +35,14 @@
 
   window.api = {
     // ── Search & Disk Tools (Parallel Rust) ──
-    search:        (dirPath, query)            => safeInvoke('fs_search', { dirPath, query }),
-    smartScan:     (dirPath, filterType, opts) => safeInvoke('fs_smart_scan', { dirPath, filterType, options: opts || null }),
-    cleanDsStore:  (dirPath)                   => safeInvoke('fs_clean_ds_store', { dirPath }),
-    diskBreakdown: (dirPath)                   => safeInvoke('fs_disk_breakdown', { dirPath }),
+    search:         (dirPath, query)               => safeInvoke('fs_search', { dirPath, query }),
+    smartScan:      (dirPath, filterType, opts)    => safeInvoke('fs_smart_scan', { dirPath, filterType, options: opts || null }),
+    cleanDsStore:   (dirPath)                      => safeInvoke('fs_clean_ds_store', { dirPath }),
+    diskBreakdown:  (dirPath)                      => safeInvoke('fs_disk_breakdown', { dirPath }),
+    findDuplicates: (dirPath, maxDepth)            => safeInvoke('fs_find_duplicates', { dirPath, maxDepth: maxDepth ?? null }),
+    contentSearch:  (dirPath, query, maxResults)   => safeInvoke('fs_content_search', { dirPath, query, maxResults: maxResults ?? null }),
+    folderSize:     (dirPath)                      => invoke('fs_folder_size', { dirPath }).catch(() => null),
+    fileSha256:     (filePath)                     => safeInvoke('fs_file_sha256', { filePath }),
 
     // ── Filesystem Operations (Async Rust) ──
     readdir:       (dirPath, includeHidden)    => safeInvoke('fs_readdir', { dirPath, includeHidden: includeHidden ?? null }),

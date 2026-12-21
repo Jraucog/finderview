@@ -15,82 +15,78 @@
 
 **English** | [Español](README.es.md)
 
+<br />
+
+<img src="assets/screenshot-dark.png" alt="FinderView v2.0 Dark Mode" width="100%" />
+
+<details>
+  <summary>☀️ View Light Mode Screenshot</summary>
+  <br />
+  <img src="assets/screenshot-light.png" alt="FinderView v2.0 Light Mode" width="100%" />
+</details>
+
 </div>
 
 ---
 
-## ⚡ Why FinderView? (FinderView vs. macOS Finder)
+## ⚡ Why FinderView? (FinderView v2.0 vs. macOS Finder)
 
-> **Supercharge your daily file management.** Designed from the ground up for developers, designers, and power users who love macOS but need more control, speed, and modern tools.
+> **Supercharge your daily file management.** Powered by a **6.2 MB compiled Rust + Tauri v2** backend with native macOS `WKWebView`, delivering 97% smaller binaries and multi-threaded disk tools.
 
-| Feature / Capability | 🍎 Apple Finder | 🚀 FinderView Pro |
+| Feature / Capability | 🍎 Apple Finder | 🚀 FinderView v2.0 (Rust) |
 | :--- | :---: | :---: |
+| **App Footprint & Memory** | Built-in | ✅ **6.2 MB native Rust binary · ~38 MB RSS** |
 | **Inline Folder Accordion Tree** | ❌ No (Clunky column view) | ✅ **Yes (VS Code–style inline expansion)** |
 | **Dual-Pane Split View (`⌘D`)** | ❌ No (Requires multiple windows) | ✅ **Yes (Side-by-side in single window)** |
 | **Multi-File Staging Dock (Drop Stack)** | ❌ No | ✅ **Yes (Accumulate files across folders)** |
 | **Developer Command Palette (`⌘K`/`⌘P`)** | ❌ Basic Spotlight only | ✅ **Yes (Full actions & instant disk tools)** |
-| **Reopen Closed Tabs (`⌘⇧T`)** | ❌ No (Once closed, history lost) | ✅ **Yes (Instant restore with history)** |
-| **Smart Welcome Hub on Tab Close** | ❌ Abruptly closes window | ✅ **Yes (Fast folder launcher dashboard)** |
-| **Built-in Giant/Old Files Cleaner** | ❌ Requires paid 3rd-party apps | ✅ **Yes (>500MB, >100MB, >1yr, empty dirs)** |
-| **Dev Cache & `node_modules` Purger** | ❌ No | ✅ **Yes (Instant junk scan & cleanup)** |
-| **Interactive Disk Space Visualizer** | ❌ Basic storage list in Settings | ✅ **Yes (Categorized visual storage bar)** |
+| **BLAKE3 Duplicate File Finder** | ❌ Requires paid 3rd-party apps | ✅ **Yes (2-phase parallel Rust deduplication)** |
+| **Parallel Full-Text Content Search (`⌘⇧F`)** | ⚠️ Slow Spotlight indexing | ✅ **Yes (Instant Rayon search with `:line` snippets)** |
+| **Live Async Folder Sizes** | ⚠️ Opt-in, slow | ✅ **Yes (Cached background Rust calculation)** |
+| **Built-in Giant/Old Files & Cache Cleaner** | ❌ Requires paid 3rd-party apps | ✅ **Yes (>500MB, >100MB, >1yr, `node_modules`, `.DS_Store`)** |
+| **FSEvents Live Auto-Refresh** | ✅ Yes | ✅ **Yes (`notify` native FSEvents watcher)** |
+| **Reopen Closed Tabs (`⌘⇧T`) & Session Restore** | ❌ No (History lost on close) | ✅ **Yes (Instant restore + persisted sessions)** |
+| **Smart Copy/Move Conflict Dialog** | ✅ Yes | ✅ **Yes (Replace / Keep Both / Skip)** |
+| **Markdown Preview, EXIF & 1-Click SHA-256** | ❌ Plain text / external apps | ✅ **Yes (Rendered `.md`, image px, native SHA-256)** |
+| **Color Tags + Filter Popover** | ✅ Yes | ✅ **Yes (6 macOS color tags + instant filtering)** |
+| **Mounted `/Volumes` + Safe Eject** | ✅ Yes | ✅ **Yes (Auto-detected drives + `diskutil` eject)** |
 | **In-App Persistent Audio Player & ID3** | ❌ Preview stops on click | ✅ **Yes (Background music + Album Art)** |
-| **Built-in Code & Text Editor (`⌘S`)** | ❌ Opens external app | ✅ **Yes (Syntax-highlighted inline editor)** |
-| **Custom UI Themes** | ❌ System Dark/Light only | ✅ **Yes (7 Themes: Cosmic, Goku, Pink...)** |
-| **Multilingual Support (i18n)** | System language | ✅ **Yes (English / Spanish switchable)** |
-| **Open Source & Extensible** | ❌ Proprietary | ✅ **Yes (MIT License)** |
+| **Custom UI Themes & Full i18n** | ❌ System Dark/Light only | ✅ **Yes (7 Themes + full English / Spanish UI)** |
+| **Open Source & Memory-Safe** | ❌ Proprietary | ✅ **Yes (MIT License · 0 `unsafe` Rust · 46 Tests)** |
 
 ---
 
 ## ✨ Features Overview
 
-### 📑 Native Multi-Tabs & Smart Session Hub
-- **Multi-Tab Workflow**: Open tabs with `⌘T`, close with `⌘W`, or click with mouse wheel.
-- **Reopen Closed Tabs (`⌘⇧T`)**: Seamlessly restore closed tabs with full back/forward navigation history.
-- **Welcome Hub Screen**: Closing all tabs reveals a sleek start dashboard with quick-access folders (`Home`, `Desktop`, `Downloads`, `Documents`, `iCloud`) rather than abruptly exiting.
+### 📑 Native Multi-Tabs, Session Persistence & Welcome Hub
+- **Multi-Tab Workflow**: Open tabs with `⌘T`, close with `⌘W`, close window with `⌘⇧W`, or middle-click.
+- **Reopen Closed Tabs (`⌘⇧T`) & Session Persistence**: Restores closed tabs with full history and automatically reopens your session tabs on startup.
+- **Welcome Hub Screen**: Closing all tabs reveals a clean start dashboard (`Home`, `Desktop`, `Downloads`, `Documents`, `iCloud`) instead of abruptly exiting.
 
-### 🌲 VS Code–Style Accordion Tree & Flexible Views
-- **Inline Folder Accordion**: Expand nested folders inline without losing your place.
-- **Multiple Layout Modes**:
-  - **List View (`⌘1`)**: Detailed metadata columns (Name, Size, Modified Date).
-  - **Icon Grid View (`⌘2`)**: High-density visual layout with instant image thumbnails.
-  - **Gallery View (`⌘3`)**: Carousel-style hero media browser.
-- **Compact Density Modes**: Toggle compact spacing for maximum information density in both the sidebar and file grid.
+### 🌲 VS Code–Style Accordion Tree, Live Folder Sizes & Flexible Views
+- **Inline Folder Accordion**: Expand nested folders inline without losing context.
+- **Live Background Folder Sizes**: Recursively calculates visible folder sizes asynchronously in Rust with a memory-bounded TTL cache.
+- **Native Segmented View Modes**: List (`⌘1`), Icon Grid (`⌘2`), Gallery (`⌘3`), plus Dual-Pane Split View (`⌘D`).
+- **Real-Time FSEvents Watcher**: Automatically refreshes open folders when files change externally.
 
-### 🪟 Dual-Pane Split View (`⌘D`)
-- Compare directories side-by-side.
-- Drag and drop files effortlessly between primary and secondary panes.
+### ⚡ Command Palette & Parallel Rust Disk Suite (`⌘K` / `⌘P` / `⌘⇧F`)
+- **🧬 BLAKE3 Duplicate File Finder**: Two-phase parallel Rust engine (size grouping → `blake3` streaming hash) with 1-click bulk cleanup keeping 1 copy per group.
+- **🔎 Full-Text Content Search (`⌘⇧F`)**: Multi-threaded Rayon search inside code/text files with `:lineNumber` badges and highlighted snippets.
+- **🐘 Giant & Large Files Scanner**: Locate files > 500 MB or > 100 MB instantly.
+- **⏳ Old Files & Today's Activity**: Find untouched files (> 1 year / > 6 months) or files edited in the last 24h.
+- **💻 Dev Cache & `.DS_Store` Cleaners**: Locate `node_modules`/`.cache`/`Pods`, empty folders, screenshots, and purge `.DS_Store` recursively.
+- **📊 Disk Space Analyzer**: Categorized visual storage breakdown bar.
 
-### 🗂️ Drop Stack Multi-File Accumulator
-- Pin files from disparate folders into a floating Drop Stack dock.
-- Move, copy, or batch rename accumulated files in a single drag-and-drop action.
+### 👁️ Enriched Inspector, Markdown Preview & Media Hub (`⌘⌥P` / `Spacebar`)
+- **Rendered Markdown Preview & Inline Editor**: Toggle `Preview | Edit` for `.md` files with XSS-safe rendering and direct save (`⌘S`).
+- **Image Dimensions & 1-Click SHA-256**: View `width × height px` and compute/copy native Rust SHA-256 checksums directly in the Inspector.
+- **Quick Look (`Spacebar`) & Persistent Audio Player**: Instant preview + continuous background music playback with ID3v2 cover art extraction.
 
-### ⚡ Command Palette & Disk Management Suite (`⌘K` / `⌘P`)
-- **🐘 Giant Files Scanner**: Locate files > 500 MB to recover storage instantly.
-- **📦 Large Files Scanner**: Find files > 100 MB.
-- **⏳ Old Files Scanner**: Detect files untouched for > 365 days or > 180 days for archiving.
-- **✨ Today's Activity**: Filter files created or edited in the last 24 hours.
-- **📸 Screenshot Finder**: Quickly organize all system screenshots.
-- **📁 Empty Folder Cleaner**: Detect empty directories.
-- **💻 Dev Cache Finder**: Locate bulky `node_modules`, `.cache`, `.pytest_cache`, and `Pods`.
-- **🧹 .DS_Store Purger**: Recursively clean macOS `.DS_Store` junk files.
-- **📊 Disk Space Analyzer**: Visual storage breakdown with interactive category charts (Videos, Images, Audio, Docs, Code, Archives).
-
-### 👁️ In-App Preview & Media Hub (`⌘⌥P` / `Spacebar`)
-- **Quick Look (`Spacebar`)**: Instant full-screen floating preview.
-- **Persistent Global Audio Player**: Play audio files continuously in the background with cover art extraction (ID3v2 synchsafe parser).
-- **Code & Text Editor**: Syntax-highlighted viewer and inline text editor with direct save (`⌘S`).
-
-### 🗑️ Native macOS Trash Integration
-- **Sidebar Trash Section**: Quick access to macOS Trash with drag-and-drop deletion.
-- **Shortcuts**: `⌘ + Delete` to Trash, `⌘ + ⌥ + Delete` to permanently remove with confirmation.
-
-### 🎨 Beautiful Themes
-- **Cosmic Antigravity** (Cyan & Indigo gradient accents)
-- **macOS Dark & Light**
-- **Goku Blue** (God Ki Azure)
-- **Pink Pastel** (Sakura)
-- **Cyberpunk Neon & Forest Emerald**
+### 🗑️ Native macOS Integration
+- **Native macOS Menu Bar**: Full `FinderView`, `File`, `Edit`, `View`, `Window` menus with native text editing shortcuts.
+- **Mounted `/Volumes` & Safe Eject**: Automatically displays external drives/DMGs in `Locations` with hover eject.
+- **Conflict Resolution, Duplicate & Extract**: Smart sheet dialog (`Replace / Keep Both / Skip`), 1-click Duplicate, and native `.zip`/`.tar.gz` extraction.
+- **Color Tags**: Assign 6 macOS color tags via right-click and filter directly inside the quiet filter popover.
 
 ---
 
@@ -99,27 +95,36 @@
 | Shortcut | Action |
 | :--- | :--- |
 | **`⌘ + T`** | Open new tab |
-| **`⌘ + W`** | Close current tab (or window if in Welcome Hub) |
+| **`⌘ + W`** / **`⌘ + ⇧ + W`** | Close current tab / Close window |
 | **`⌘ + ⇧ + T`** | Reopen last closed tab with history |
-| **`⌘ + K`** / **`⌘ + P`** | Open Command Palette & Disk Tools |
+| **`⌘ + K`** / **`⌘ + P`** | Open Command Palette & Rust Disk Tools |
+| **`⌘ + ⇧ + F`** | Open Full-Text Content Search (inside files) |
+| **`⌘ + F`** | Filter files in current folder |
+| **`⌘ + ⇧ + .`** | Toggle hidden dotfiles |
 | **`⌘ + B`** | Toggle Left Sidebar |
-| **`⌘ + ⌥ + P`** | Toggle Right Preview / Editor Panel |
+| **`⌘ + ⌥ + P`** | Toggle Right Preview / Inspector Panel |
 | **`⌘ + D`** | Toggle Dual-Pane Split View |
 | **`⌘ + 1`** / **`⌘ + 2`** / **`⌘ + 3`** | Switch View (List / Grid / Gallery) |
-| **`⌘ + [`** / **`⌘ + ]`** | Navigate History (Back / Forward) |
-| **`⌘ + ↑`** | Navigate to Parent Directory (Up) |
-| **`⌘ + Delete`** | Move selected items to macOS Trash |
-| **`⌘ + ⌥ + Delete`** | Permanently delete selected items |
+| **`⌘ + [`** / **`⌘ + ]`** / **`⌘ + ↑`** | Back / Forward / Parent Directory |
+| **`⌘ + Delete`** / **`⌘ + ⌥ + Delete`** | Move to macOS Trash / Permanently delete |
 | **`Spacebar`** | Open Quick Look preview |
 | **`Enter`** | Rename selected item |
-| **`⌘ + A`** | Select all items |
-| **`⌘ + C`** / **`⌘ + V`** | Copy and Paste items |
+| **`⌘ + Z`** | Undo last file operation |
+| **`⌘ + A`** / **`⌘ + C`** / **`⌘ + V`** | Select All / Copy / Paste |
 | **`⌘ + ⌥ + C`** | Copy full file path to clipboard |
 | **`⌘ + S`** | Save edited file in preview editor |
 
 ---
 
 ## 🚀 Installation & Local Development
+
+### Option A: Homebrew Cask (macOS)
+Once a GitHub Release (`v2.0.0`) is published, install directly with Homebrew using [`packaging/homebrew/finderview.rb`](packaging/homebrew/finderview.rb):
+```bash
+brew install --cask packaging/homebrew/finderview.rb
+```
+
+### Option B: Build from Source
 
 ### Prerequisites
 - macOS 11.0 (Big Sur) or newer (Apple Silicon `arm64` or Intel `x64`)
@@ -144,7 +149,7 @@ npm start
 
 ### 4. Build native macOS Application
 ```bash
-# Builds optimized native FinderView.app in src-tauri/target/release/bundle/macos/
+# Builds optimized ~6.2 MB native FinderView.app in src-tauri/target/release/bundle/macos/
 npm run build
 ```
 

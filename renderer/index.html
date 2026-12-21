@@ -365,6 +365,64 @@
     </div>
   </div>
 
+  <!-- ── Duplicate File Finder Modal (BLAKE3) ── -->
+  <div id="duplicates-overlay" class="fv-sheet-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="dup-modal-title">
+    <div id="duplicates-modal" class="fv-sheet fv-sheet--dup">
+      <div class="fv-sheet-header">
+        <div class="fv-sheet-title-group">
+          <div class="fv-sheet-title-row">
+            <span class="fv-sheet-badge-icon" aria-hidden="true">🧬</span>
+            <h2 id="dup-modal-title" class="fv-sheet-title">Buscar Archivos Duplicados (BLAKE3)</h2>
+          </div>
+          <div id="dup-modal-path" class="fv-sheet-subtitle"></div>
+        </div>
+        <button type="button" id="dup-close" class="fv-sheet-close" aria-label="Cerrar">
+          <svg width="11" height="11" viewBox="0 0 11 11" fill="none">
+            <path d="M1 1l9 9M10 1L1 10" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+          </svg>
+        </button>
+      </div>
+      <div id="dup-body" class="fv-sheet-body"></div>
+      <div class="fv-sheet-footer">
+        <button type="button" id="dup-btn-rescan" class="fv-sheet-btn fv-sheet-btn-ghost">Reescanear</button>
+        <div class="fv-sheet-footer-right">
+          <button type="button" id="dup-btn-clean-all" class="fv-sheet-btn fv-sheet-btn-danger hidden" disabled>Limpiar duplicados (conservar 1 por grupo)</button>
+          <button type="button" id="dup-btn-close" class="fv-sheet-btn fv-sheet-btn-pri">Cerrar</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── Full-Text Content Search Modal (⌘⇧F) ── -->
+  <div id="content-search-overlay" class="fv-sheet-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="cs-modal-label">
+    <div id="content-search-modal" class="fv-sheet fv-sheet--cs">
+      <span id="cs-modal-label" class="sr-only">Buscar dentro de archivos (Contenido)</span>
+      <div class="cs-search-header">
+        <svg class="cs-search-icon" width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+          <circle cx="7" cy="7" r="4.8" stroke="currentColor" stroke-width="1.5"/>
+          <path d="M10.8 10.8L14.2 14.2" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+        </svg>
+        <input id="cs-input" type="text" placeholder="Buscar texto dentro de archivos…" autocomplete="off" spellcheck="false" />
+        <button type="button" id="cs-clear" class="cs-clear-btn hidden" aria-label="Limpiar">
+          <svg width="10" height="10" viewBox="0 0 10 10" fill="none">
+            <path d="M1.5 1.5l7 7M8.5 1.5l-7 7" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+          </svg>
+        </button>
+        <span id="cs-scope" class="cs-scope-pill" title=""></span>
+        <button type="button" id="cs-close" class="fv-sheet-close" aria-label="Cerrar">
+          <svg width="11" height="11" viewBox="0 0 11 11" fill="none">
+            <path d="M1 1l9 9M10 1L1 10" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+          </svg>
+        </button>
+      </div>
+      <div id="cs-meta" class="cs-meta-bar">
+        <span id="cs-status" class="cs-status-text"></span>
+        <span id="cs-hint" class="cs-kbd-hint">↑↓ · Enter · ESC</span>
+      </div>
+      <div id="cs-results" class="cs-results" role="listbox" aria-label="Resultados de contenido"></div>
+    </div>
+  </div>
+
   <!-- ── Settings overlay + panel ── -->
   <div id="settings-overlay" class="hidden"></div>
   <aside id="settings-panel" class="hidden" aria-label="Configuración">
